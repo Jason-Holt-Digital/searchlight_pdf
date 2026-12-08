@@ -27,7 +27,41 @@ final raw = page.rawRange(at, at + 'elements'.length);
 // raw.start and raw.end index the engine's text and character boxes.
 ```
 
-## Indexing a PDF
+## Indexing a book to disk
+
+`PdfBookIndexer` writes a book into a Searchlight `DiskCollection`, 32 pages
+per batch segment. Each batch is read from your `PdfTextSource`, then
+normalized and written on a worker isolate. Every committed batch is
+searchable at once, and the batches are merged when the book is done.
+
+```dart
+final indexer = PdfBookIndexer(indexDirectory);
+await for (final progress in indexer.index(source, bookId: book.id)) {
+  // searchablePages counts only pages with text; scans and blank pages
+  // are not indexed.
+  showProgress(progress.searchablePages, progress.pagesRead, progress.pageCount);
+}
+
+final collection = DiskCollection.open(indexDirectory);
+final hits = collection.search(Query.parse('grid-based'));
+```
+
+A run that stops early (the subscription is cancelled, the source throws, or
+the app is killed) resumes from its committed batches the next time you call
+`index`. A complete book is left as it is. Which books to index, when, and
+whether to remove a book or rebuild after `DiskCollection.needsRebuild` are
+the app's decisions.
+
+`tool/index_pdf.dart` indexes a real PDF through `pdfrx_engine` while it
+searches the collection, and reports peak memory without PDFium:
+
+```sh
+dart build cli -t tool/index_pdf.dart -o build/index_pdf
+PDFIUM_PATH=$PWD/build/index_pdf/bundle/lib/libpdfium_dart.dylib \
+  build/index_pdf/bundle/bin/index_pdf --query magic book.pdf
+```
+
+## Reading pages one at a time
 
 Implement `PdfTextSource` over your engine, then read pages one at a time.
 Only one page's text is held at a time, so long books never sit in memory

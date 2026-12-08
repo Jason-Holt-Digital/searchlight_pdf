@@ -15,9 +15,13 @@ environment:
   sdk: ^3.11.4
 
 dependencies:
-  searchlight: ^0.2.1
+  searchlight:
+    git:
+      url: https://github.com/Jason-Holt-Digital/searchlight.git
+      ref: 690261419f6be7c021db8febf990e987fd4ccfca
 
 dev_dependencies:
   lints: ^6.0.0
+  pdfrx_engine: ^0.10.5
   test: ^1.25.6
 
