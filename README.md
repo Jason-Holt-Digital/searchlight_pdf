@@ -65,9 +65,11 @@ PDFIUM_PATH=$PWD/build/index_pdf/bundle/lib/libpdfium_dart.dylib \
 
 `matchBoxes` turns a hit's match ranges into boxes on the page, one list per
 match with one box per line it spans. Each box runs along the matched
-characters and across the full height of their line. A match on one part of a
-split word in `alt` marks that part; a match over both parts, or on the
-rejoined word in `text`, marks both halves.
+characters and across the full height of their line. A match on a split word,
+in `text` or on either part in `alt`, marks both halves; an `alt` match that
+runs over two split words marks each of them and nothing between. Boxes are in
+the page's unrotated coordinates, as pdfium reports character boxes, so on a
+page with `/Rotate` they turn with the page when it is drawn.
 
 ```dart
 final raw = (await pdfPage.loadText())!; // pdfrx

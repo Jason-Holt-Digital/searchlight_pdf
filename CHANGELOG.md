@@ -14,7 +14,8 @@ All notable changes to this project will be documented in this file.
 - `matchBoxes`, `PageTextLines` and `PageRect`: map a hit's ranges on
   `text` or `alt` to line boxes from the engine's character boxes, for
   lines across the page or set sideways.
-- `NormalizedPageText.altRawRange`: maps a range in `alt` to the raw text.
+- `NormalizedPageText.altRawRanges`: maps a range in `alt` to the raw
+  text of each whole split word it touches.
 - `tool/match_boxes_check.dart`: checks the boxes for real hits in a PDF.
 
 ### Changed

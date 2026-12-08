@@ -52,10 +52,12 @@ final class PageRect {
 ///
 /// Reads the `text` and `alt` fields of `PdfPageRecord` hits and
 /// ignores other fields. Returns one list per match, ordered by position on
-/// the page, with one box per line the match spans. A match that lies inside
-/// another, such as `grid` in `alt` within `gridbased` in `text`, is left
-/// out, and so are ranges that do not fit the text, as when the PDF changed
-/// after it was indexed.
+/// the page, with one box per line the match spans. A match in `alt` marks
+/// each split word it touches whole, both halves, with one list per word. A
+/// match that lies inside another, such as `grid` in `alt` within
+/// `gridbased` in `text`, is left out, one that overlaps an earlier match
+/// is marked only past it, and ranges that do not fit the text are left out,
+/// as when the PDF changed after it was indexed.
 List<List<PageRect>> matchBoxes(
   NormalizedPageText page,
   PageTextLines lines,
@@ -67,14 +69,14 @@ List<List<PageRect>> matchBoxes(
     for (final r in matches['text'] ?? const <({int start, int end})>[])
       if (fits(r, page.text)) page.rawRange(r.start, r.end),
     for (final r in matches['alt'] ?? const <({int start, int end})>[])
-      if (fits(r, page.alt)) page.altRawRange(r.start, r.end),
+      if (fits(r, page.alt)) ...page.altRawRanges(r.start, r.end),
   ]..sort((a, b) => a.start != b.start ? a.start - b.start : b.end - a.end);
   final result = <List<PageRect>>[];
   var coveredTo = -1;
   for (final range in raw) {
     if (range.end <= coveredTo) continue;
+    final boxes = lines.boxes(math.max(range.start, coveredTo), range.end);
     coveredTo = range.end;
-    final boxes = lines.boxes(range.start, range.end);
     if (boxes.isNotEmpty) result.add(boxes);
   }
   return result;
@@ -104,7 +106,20 @@ final class PageTextLines {
       if (unit <= 0x20 || rect._isEmpty) continue;
       // Not every wrapped line ends in a line break, so a character that does
       // not continue the line also starts a new one.
-      final along = lineBreak ? null : _along(bounds.last, vertical.last, rect);
+      var along = lineBreak ? null : _along(bounds.last, vertical.last, rect);
+      // A character above or below a line of one character may instead
+      // start the next line, as with tight line spacing, so the line is set
+      // sideways only when the character after continues it too.
+      if (along == true && vertical.last == null) {
+        final next = i + 1 < count && rawText.codeUnitAt(i + 1) > 0x20
+            ? charRects[i + 1]
+            : null;
+        if (next == null ||
+            next._isEmpty ||
+            _along(bounds.last._merge(rect), true, next) != true) {
+          along = null;
+        }
+      }
       if (along == null) {
         bounds.add(rect);
         vertical.add(null);
@@ -168,9 +183,6 @@ final class PageTextLines {
     final thickness = math.min(line._width, char._width);
     final acrossX = _overlap(line.left, line.right, char.left, char.right);
     if (acrossX < thickness / 2) return null;
-    // A second character set sideways sits next to the first; one level with
-    // it but a line further down the page starts a new line.
-    if (vertical == null && -acrossY >= thickness) return null;
     return true;
   }
 

@@ -110,10 +110,10 @@ Future<bool> _check(String path, List<String> queries) async {
             normalized.rawRange(r.start, r.end),
           for (final r
               in hit.matches['alt'] ?? const <({int start, int end})>[])
-            normalized.altRawRange(r.start, r.end),
+            ...normalized.altRawRanges(r.start, r.end),
         ];
         for (final range in rawRanges) {
-          for (var i = range.start; i < range.end; i++) {
+          for (var i = range.start; i < range.end && i < rects.length; i++) {
             final c = rects[i];
             if (raw.fullText.codeUnitAt(i) <= 0x20 ||
                 c.left >= c.right ||

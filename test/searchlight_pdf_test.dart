@@ -104,26 +104,25 @@ void main() {
       expect(raw.substring(lig.start, lig.end), 'e\uFB03cient');
     });
 
-    test('maps a range in alt back to the raw text', () {
+    test('maps a range in alt to the whole split words it touches', () {
       const raw = 'a non\u0002player\u0002\r\ncharacter';
       final page = normalizePdfPageText(raw);
       expect(page.alt, 'non player nonplayer character');
 
-      String rawOf(String part) {
+      List<String> rawOf(String part) {
         final at = page.alt.indexOf(part);
-        final range = page.altRawRange(at, at + part.length);
-        return raw.substring(range.start, range.end);
+        return [
+          for (final r in page.altRawRanges(at, at + part.length))
+            raw.substring(r.start, r.end),
+        ];
       }
 
-      expect(rawOf('player'), 'player');
-      expect(rawOf('nonplayer'), 'non\u0002player');
-      expect(
-        rawOf('nonplayer character'),
+      expect(rawOf('player'), ['non\u0002player']);
+      expect(rawOf('character'), ['non\u0002player\u0002\r\ncharacter']);
+      expect(rawOf('player non'), [
+        'non\u0002player',
         'non\u0002player\u0002\r\ncharacter',
-      );
-      // Parts are listed after their word, so a range across them can run
-      // back in the raw text.
-      expect(rawOf('player non'), 'non\u0002player');
+      ]);
     });
   });
 

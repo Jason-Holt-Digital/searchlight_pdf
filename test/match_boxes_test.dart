@@ -100,10 +100,12 @@ void main() {
         ]);
       });
 
-      test('marks the half a match on one part in alt covers', () {
-        expect(_boxes(page, alt: [(start: 0, end: 3), (start: 4, end: 9)]), [
-          [firstHalf],
-          [secondHalf],
+      test('marks both halves for a match on one part in alt', () {
+        expect(_boxes(page, alt: [(start: 0, end: 3)]), [
+          [firstHalf, secondHalf],
+        ]);
+        expect(_boxes(page, alt: [(start: 4, end: 9)]), [
+          [firstHalf, secondHalf],
         ]);
       });
 
@@ -115,6 +117,31 @@ void main() {
           ],
         );
       });
+    });
+
+    test('a match in alt over two split words marks only those words', () {
+      final page = _page([
+        _across('the ele\u0002', baseline: 700),
+        _across('ments here', baseline: 680),
+        _across('and a grid\u0002', baseline: 500),
+        _across('based map', baseline: 480),
+      ]);
+      expect(normalizePdfPageText(page.raw).alt, 'ele ments grid based');
+
+      // "ments grid"
+      expect(_boxes(page, alt: [(start: 4, end: 14)]), [
+        [const PageRect(40, 710, 70, 700), const PageRect(0, 690, 50, 680)],
+        [const PageRect(60, 510, 100, 500), const PageRect(0, 490, 50, 480)],
+      ]);
+    });
+
+    test('marks a match that overlaps an earlier one only past it', () {
+      final page = _page([_across('dragon', baseline: 700)]);
+
+      expect(_boxes(page, text: [(start: 0, end: 4), (start: 2, end: 6)]), [
+        [const PageRect(0, 710, 40, 700)],
+        [const PageRect(40, 710, 60, 700)],
+      ]);
     });
 
     test('a ligature glyph is marked whole for every letter it holds', () {
@@ -249,6 +276,23 @@ void main() {
 
       expect(_boxes(page, text: [(start: 0, end: 2)]), [
         [const PageRect(0, 710, 10, 700), const PageRect(0, 690, 10, 680)],
+      ]);
+    });
+
+    test('keeps tightly spaced lines across the page without a break', () {
+      // A line of one character, then the next line 1pt below it.
+      final chars = [
+        ..._across('a', baseline: 700),
+        (' ', _none),
+        ..._across('bc', baseline: 689),
+      ];
+      final page = (
+        raw: chars.map((c) => c.$1).join(),
+        rects: [for (final c in chars) c.$2],
+      );
+
+      expect(_boxes(page, text: [(start: 0, end: 4)]), [
+        [const PageRect(0, 710, 10, 700), const PageRect(0, 699, 20, 689)],
       ]);
     });
 
