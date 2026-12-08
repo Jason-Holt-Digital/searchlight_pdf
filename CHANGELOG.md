@@ -11,6 +11,12 @@ All notable changes to this project will be documented in this file.
   only pages with text, and resumes from the last committed batch.
 - `tool/index_pdf.dart`: indexes a PDF through `pdfrx_engine` while
   searching it, and reports peak memory without PDFium.
+- `matchBoxes`, `PageTextLines` and `PageRect`: map a hit's ranges on
+  `text` or `alt` to line boxes from the engine's character boxes, for
+  lines across the page or set sideways.
+- `NormalizedPageText.altRawRanges`: maps a range in `alt` to the raw
+  text of each whole split word it touches.
+- `tool/match_boxes_check.dart`: checks the boxes for real hits in a PDF.
 
 ### Changed
 

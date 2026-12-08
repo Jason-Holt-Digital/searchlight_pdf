@@ -5,6 +5,7 @@
 library;
 
 export 'src/indexer.dart';
+export 'src/match_boxes.dart';
 export 'src/page_record.dart';
 export 'src/page_text.dart';
 export 'src/text_source.dart';

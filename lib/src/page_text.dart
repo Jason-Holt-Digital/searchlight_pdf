@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 /// A page's text normalized for search, with a map back to the raw text.
 final class NormalizedPageText {
-  NormalizedPageText._(this.text, this.alt, this._rawOffsets);
+  NormalizedPageText._(this.text, this.alt, this._rawOffsets, this._splitWords);
 
   /// Normalized text: words rejoined, whitespace collapsed.
   final String text;
@@ -11,14 +11,18 @@ final class NormalizedPageText {
   /// rejoined across a hyphen, so `grid` still finds `grid-based`.
   final String alt;
 
-  // Raw index of each code unit of [text].
+  // Raw index of each code unit of [text], in increasing order.
   final Int32List _rawOffsets;
+
+  // Four values per split word: where its two parts start and end in [alt],
+  // and where the whole word starts and ends in the raw text.
+  final Int32List _splitWords;
 
   /// The raw-text range that the [text] range [start, end) came from.
   ///
   /// Use it to map a match in [text] back to the engine's character boxes.
   ({int start, int end}) rawRange(int start, int end) {
-    RangeError.checkValidRange(start, end, text.length);
+    RangeError.checkValidRange(start, end, _rawOffsets.length);
     if (start == end) {
       final raw = start < _rawOffsets.length
           ? _rawOffsets[start]
@@ -26,6 +30,20 @@ final class NormalizedPageText {
       return (start: raw, end: raw);
     }
     return (start: _rawOffsets[start], end: _rawOffsets[end - 1] + 1);
+  }
+
+  /// The raw-text ranges of the split words that the [alt] range
+  /// [start, end) touches, one per word, in page order.
+  ///
+  /// Each range covers the whole split word, both halves and the line break
+  /// between them, even when the [alt] range covers only one part.
+  List<({int start, int end})> altRawRanges(int start, int end) {
+    RangeError.checkValidRange(start, end, alt.length);
+    return [
+      for (var i = 0; i < _splitWords.length; i += 4)
+        if (_splitWords[i] < end && start < _splitWords[i + 1])
+          (start: _splitWords[i + 2], end: _splitWords[i + 3]),
+    ];
   }
 }
 
@@ -58,6 +76,7 @@ NormalizedPageText normalizePdfPageText(String raw) {
   final out = <int>[];
   final offsets = <int>[];
   final alt = StringBuffer();
+  final splitWords = <int>[];
   var wordStart = 0;
   // Output index where the second part of a rejoined word starts.
   int? joinAt;
@@ -65,11 +84,18 @@ NormalizedPageText normalizePdfPageText(String raw) {
   void endWord() {
     final join = joinAt;
     if (join != null) {
+      final altStart = alt.length;
       alt
         ..write(String.fromCharCodes(out, wordStart, join))
         ..write(' ')
-        ..write(String.fromCharCodes(out, join))
-        ..write(' ');
+        ..write(String.fromCharCodes(out, join, out.length));
+      splitWords.addAll([
+        altStart,
+        alt.length,
+        offsets[wordStart],
+        offsets[out.length - 1] + 1,
+      ]);
+      alt.write(' ');
       joinAt = null;
     }
   }
@@ -126,6 +152,7 @@ NormalizedPageText normalizePdfPageText(String raw) {
     String.fromCharCodes(out),
     alt.toString().trimRight(),
     Int32List.fromList(offsets),
+    Int32List.fromList(splitWords),
   );
 }
 

@@ -103,6 +103,27 @@ void main() {
       final lig = page.rawRange(efficient, efficient + 'efficient'.length);
       expect(raw.substring(lig.start, lig.end), 'e\uFB03cient');
     });
+
+    test('maps a range in alt to the whole split words it touches', () {
+      const raw = 'a non\u0002player\u0002\r\ncharacter';
+      final page = normalizePdfPageText(raw);
+      expect(page.alt, 'non player nonplayer character');
+
+      List<String> rawOf(String part) {
+        final at = page.alt.indexOf(part);
+        return [
+          for (final r in page.altRawRanges(at, at + part.length))
+            raw.substring(r.start, r.end),
+        ];
+      }
+
+      expect(rawOf('player'), ['non\u0002player']);
+      expect(rawOf('character'), ['non\u0002player\u0002\r\ncharacter']);
+      expect(rawOf('player non'), [
+        'non\u0002player',
+        'non\u0002player\u0002\r\ncharacter',
+      ]);
+    });
   });
 
   group('readPdfPages', () {
