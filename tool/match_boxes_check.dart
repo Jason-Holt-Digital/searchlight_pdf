@@ -113,6 +113,12 @@ Future<bool> _check(String path, List<String> queries) async {
             ...normalized.altRawRanges(r.start, r.end),
         ];
         for (final range in rawRanges) {
+          if (range.end > rects.length) {
+            failures.add(
+              'page ${hit.page}: range ${range.start}-${range.end} past '
+              '${rects.length} character boxes',
+            );
+          }
           for (var i = range.start; i < range.end && i < rects.length; i++) {
             final c = rects[i];
             if (raw.fullText.codeUnitAt(i) <= 0x20 ||
