@@ -112,14 +112,24 @@ Future<bool> _index(String path, Query query) async {
     final finalTotal = DiskCollection.open(
       temp.path,
     ).search(query, limit: 1).total;
-    await child.exitCode;
+    final childExitCode = await child.exitCode;
     final totals = [for (final s in samples) s[1]];
     final grows = [
       for (var i = 1; i < totals.length; i++) totals[i] >= totals[i - 1],
     ].every((b) => b);
     final distinct = totals.toSet().length;
     final ok =
-        grows && distinct > 2 && totals.last == finalTotal && finalTotal > 0;
+        childExitCode == 0 &&
+        grows &&
+        distinct > 2 &&
+        totals.last == finalTotal &&
+        finalTotal > 0;
+    final childStats = (await childErr)
+        .split('\n')
+        .firstWhere(
+          (l) => l.contains('"pdfiumChildMaxRssMb"'),
+          orElse: () => '{}',
+        );
     stdout.writeln(
       jsonEncode({
         'pageCount': source.pageCount,
@@ -132,7 +142,8 @@ Future<bool> _index(String path, Query query) async {
         'elapsedMs': elapsedMs,
         'startRssMb': startRssMb,
         'maxRssMb': _mb(ProcessInfo.maxRss),
-        ...jsonDecode((await childErr).trim().split('\n').last) as Map,
+        'childExitCode': childExitCode,
+        ...jsonDecode(childStats) as Map,
         'check': ok ? 'PASS' : 'FAIL',
         'batches': batches,
         'samples': samples,
@@ -140,6 +151,7 @@ Future<bool> _index(String path, Query query) async {
     );
     return ok;
   } finally {
+    child.kill();
     temp.deleteSync(recursive: true);
   }
 }

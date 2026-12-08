@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:searchlight/searchlight.dart';
 import 'package:searchlight_pdf/searchlight_pdf.dart';
@@ -15,9 +16,10 @@ String _rawPage(int page) {
 }
 
 final class _Source implements PdfTextSource {
-  _Source({this.failAt});
+  _Source({this.failAt, this.poisonAt});
 
   final int? failAt;
+  final int? poisonAt;
   final requested = <int>[];
 
   @override
@@ -27,8 +29,19 @@ final class _Source implements PdfTextSource {
   Future<String> loadPageText(int pageNumber) async {
     if (pageNumber == failAt) throw StateError('read failed');
     requested.add(pageNumber);
-    return _rawPage(pageNumber);
+    return pageNumber == poisonAt ? 'poison' : _rawPage(pageNumber);
   }
+}
+
+// Stemmers run inside the indexing isolate while it writes a batch.
+String _exitOnPoison(String word) {
+  if (word == 'poison') Isolate.exit();
+  return word;
+}
+
+String _throwOnPoison(String word) {
+  if (word == 'poison') throw StateError('poisoned');
+  return word;
 }
 
 // Everything a reader of the collection can observe about the book.
@@ -99,7 +112,7 @@ void main() {
     expect(_dump(dir('resumed')), _dump(dir('whole')));
   });
 
-  test('a run that fails mid-batch resumes to the same index', () async {
+  test('a run whose source fails resumes to the same index', () async {
     await PdfBookIndexer(
       dir('whole'),
     ).index(_Source(), bookId: 'book').drain<void>();
@@ -115,6 +128,65 @@ void main() {
 
     expect(source.requested.first, 33);
     expect(_dump(dir('resumed')), _dump(dir('whole')));
+  });
+
+  test('a stop before the group is finished resumes with no reads', () async {
+    await PdfBookIndexer(
+      dir('whole'),
+    ).index(_Source(), bookId: 'book').drain<void>();
+
+    final indexer = PdfBookIndexer(dir('resumed'));
+    final first = await indexer
+        .index(_Source(), bookId: 'book')
+        .take(4)
+        .toList();
+    expect([for (final e in first) e.complete], [false, false, false, false]);
+    final group = DiskCollection.open(dir('resumed')).groups['book']!;
+    expect(group.complete, isFalse);
+    expect(group.batches, [0, 1, 2, 3]);
+
+    final source = _Source();
+    final events = await indexer.index(source, bookId: 'book').toList();
+
+    expect(source.requested, isEmpty);
+    expect(
+      [
+        for (final e in events)
+          (e.pagesRead, e.searchablePages, e.pageCount, e.complete),
+      ],
+      [(100, 93, 100, true)],
+    );
+    expect(_dump(dir('resumed')), _dump(dir('whole')));
+  });
+
+  test('a worker that exits mid-batch fails the stream', () async {
+    final indexer = PdfBookIndexer(
+      dir('a'),
+      tokenizer: Tokenizer(stemmer: _exitOnPoison),
+    );
+    await expectLater(
+      indexer.index(_Source(poisonAt: 50), bookId: 'book').drain<void>(),
+      throwsStateError,
+    );
+    expect(DiskCollection.open(dir('a')).groups['book']!.batches, [0]);
+  });
+
+  test('a worker that throws mid-batch fails the stream', () async {
+    final indexer = PdfBookIndexer(
+      dir('a'),
+      tokenizer: Tokenizer(stemmer: _throwOnPoison),
+    );
+    await expectLater(
+      indexer.index(_Source(poisonAt: 50), bookId: 'book').drain<void>(),
+      throwsA(
+        isA<RemoteError>().having(
+          (e) => e.toString(),
+          'error',
+          contains('poisoned'),
+        ),
+      ),
+    );
+    expect(DiskCollection.open(dir('a')).groups['book']!.batches, [0]);
   });
 
   test('a complete book is left as it is', () async {

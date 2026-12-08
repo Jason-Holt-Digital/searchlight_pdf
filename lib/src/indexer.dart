@@ -70,15 +70,21 @@ final class PdfBookIndexer {
     final pageCount = source.pageCount;
     final replies = ReceivePort();
     final inbox = StreamIterator(replies);
-    final worker = await Isolate.spawn(_work, (
-      replies.sendPort,
-      directory,
-      tokenizer,
-      bookId,
-    ));
+    final worker = await Isolate.spawn(
+      _work,
+      (replies.sendPort, directory, tokenizer, bookId),
+      onExit: replies.sendPort,
+      onError: replies.sendPort,
+    );
+    // The worker never replies null, so null is its exit message. An error
+    // it did not catch arrives as [error, stack] before that.
     Future<T> reply<T>() async {
-      await inbox.moveNext();
-      if (inbox.current case final RemoteError error) throw error;
+      if (!await inbox.moveNext() || inbox.current == null) {
+        throw StateError('the indexing isolate exited without replying');
+      }
+      if (inbox.current case [final error, final stack]) {
+        throw RemoteError('$error', '$stack');
+      }
       return inbox.current as T;
     }
 
@@ -136,31 +142,22 @@ final class PdfBookIndexer {
   // peak RSS by about 18 MB on a 663-page book.
   static void _work((SendPort, String, Tokenizer?, String) args) {
     final (replies, directory, tokenizer, bookId) = args;
+    final collection = DiskCollection.open(directory, tokenizer: tokenizer);
     final requests = ReceivePort();
-    try {
-      final collection = DiskCollection.open(directory, tokenizer: tokenizer);
-      replies.send((requests.sendPort, collection.groups[bookId]));
-      requests.listen((message) {
-        try {
-          if (message case (
-            final int batch,
-            final int firstPage,
-            final List<String> raw,
-          )) {
-            replies.send(_putBatch(collection, bookId, batch, firstPage, raw));
-          } else {
-            collection.finishGroup(bookId);
-            replies.send(null);
-            requests.close();
-          }
-        } catch (e, s) {
-          replies.send(RemoteError('$e', '$s'));
-        }
-      });
-    } catch (e, s) {
-      requests.close();
-      replies.send(RemoteError('$e', '$s'));
-    }
+    replies.send((requests.sendPort, collection.groups[bookId]));
+    requests.listen((message) {
+      if (message case (
+        final int batch,
+        final int firstPage,
+        final List<String> raw,
+      )) {
+        replies.send(_putBatch(collection, bookId, batch, firstPage, raw));
+      } else {
+        collection.finishGroup(bookId);
+        replies.send(true);
+        requests.close();
+      }
+    });
   }
 
   // Writes the pages of [raw] that have text, numbered from [firstPage], and
