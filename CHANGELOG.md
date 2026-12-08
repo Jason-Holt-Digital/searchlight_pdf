@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `PdfBookIndexer`: indexes a book into a Searchlight `DiskCollection` in
+  32-page batch segments on a worker isolate, reports progress that counts
+  only pages with text, and resumes from the last committed batch.
+- `tool/index_pdf.dart`: indexes a PDF through `pdfrx_engine` while
+  searching it, and reports peak memory without PDFium.
+
+### Changed
+
+- Depends on `searchlight` from its git repository until 0.3.0 is published,
+  for `DiskCollection`.
+
 ## [0.1.0] - 2026-11-25
 
 ### Added
