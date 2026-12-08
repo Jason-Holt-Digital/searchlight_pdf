@@ -1,8 +1,14 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// A page's text normalized for search, with a map back to the raw text.
 final class NormalizedPageText {
-  NormalizedPageText._(this.text, this.alt, this._rawOffsets);
+  NormalizedPageText._(
+    this.text,
+    this.alt,
+    this._rawOffsets,
+    this._altRawOffsets,
+  );
 
   /// Normalized text: words rejoined, whitespace collapsed.
   final String text;
@@ -11,21 +17,43 @@ final class NormalizedPageText {
   /// rejoined across a hyphen, so `grid` still finds `grid-based`.
   final String alt;
 
-  // Raw index of each code unit of [text].
+  // Raw index of each code unit of [text] and of [alt]. A space between two
+  // parts in [alt] maps to the last character of the part before it.
   final Int32List _rawOffsets;
+  final Int32List _altRawOffsets;
 
   /// The raw-text range that the [text] range [start, end) came from.
   ///
   /// Use it to map a match in [text] back to the engine's character boxes.
-  ({int start, int end}) rawRange(int start, int end) {
-    RangeError.checkValidRange(start, end, text.length);
+  ({int start, int end}) rawRange(int start, int end) =>
+      _rawRange(_rawOffsets, start, end);
+
+  /// The raw-text range that the [alt] range [start, end) came from.
+  ///
+  /// A part maps to its own half of the split word; a range over both parts
+  /// maps across the split, line break included.
+  ({int start, int end}) altRawRange(int start, int end) =>
+      _rawRange(_altRawOffsets, start, end);
+
+  static ({int start, int end}) _rawRange(
+    Int32List offsets,
+    int start,
+    int end,
+  ) {
+    RangeError.checkValidRange(start, end, offsets.length);
     if (start == end) {
-      final raw = start < _rawOffsets.length
-          ? _rawOffsets[start]
-          : (_rawOffsets.isEmpty ? 0 : _rawOffsets.last + 1);
+      final raw = start < offsets.length
+          ? offsets[start]
+          : (offsets.isEmpty ? 0 : offsets.last + 1);
       return (start: raw, end: raw);
     }
-    return (start: _rawOffsets[start], end: _rawOffsets[end - 1] + 1);
+    var first = offsets[start];
+    var last = first;
+    for (var i = start + 1; i < end; i++) {
+      first = math.min(first, offsets[i]);
+      last = math.max(last, offsets[i]);
+    }
+    return (start: first, end: last + 1);
   }
 }
 
@@ -58,6 +86,7 @@ NormalizedPageText normalizePdfPageText(String raw) {
   final out = <int>[];
   final offsets = <int>[];
   final alt = StringBuffer();
+  final altOffsets = <int>[];
   var wordStart = 0;
   // Output index where the second part of a rejoined word starts.
   int? joinAt;
@@ -65,11 +94,14 @@ NormalizedPageText normalizePdfPageText(String raw) {
   void endWord() {
     final join = joinAt;
     if (join != null) {
-      alt
-        ..write(String.fromCharCodes(out, wordStart, join))
-        ..write(' ')
-        ..write(String.fromCharCodes(out, join))
-        ..write(' ');
+      for (final (from, to) in [(wordStart, join), (join, out.length)]) {
+        alt
+          ..write(String.fromCharCodes(out, from, to))
+          ..write(' ');
+        altOffsets
+          ..addAll(offsets.getRange(from, to))
+          ..add(offsets[to - 1]);
+      }
       joinAt = null;
     }
   }
@@ -122,10 +154,12 @@ NormalizedPageText normalizePdfPageText(String raw) {
     offsets.removeLast();
   }
   _collapseLetterSpacing(raw, out, offsets);
+  if (altOffsets.isNotEmpty) altOffsets.removeLast();
   return NormalizedPageText._(
     String.fromCharCodes(out),
     alt.toString().trimRight(),
     Int32List.fromList(offsets),
+    Int32List.fromList(altOffsets),
   );
 }
 

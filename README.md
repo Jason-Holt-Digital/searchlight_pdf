@@ -61,6 +61,35 @@ PDFIUM_PATH=$PWD/build/index_pdf/bundle/lib/libpdfium_dart.dylib \
   build/index_pdf/bundle/bin/index_pdf --query magic book.pdf
 ```
 
+## Marking matches on the page
+
+`matchBoxes` turns a hit's match ranges into boxes on the page, one list per
+match with one box per line it spans. Each box runs along the matched
+characters and across the full height of their line. A match on one part of a
+split word in `alt` marks that part; a match over both parts, or on the
+rejoined word in `text`, marks both halves.
+
+```dart
+final raw = (await pdfPage.loadText())!; // pdfrx
+final page = normalizePdfPageText(raw.fullText);
+final lines = PageTextLines(raw.fullText, [
+  for (final r in raw.charRects) PageRect(r.left, r.top, r.right, r.bottom),
+]);
+for (final match in matchBoxes(page, lines, hit.matches)) {
+  // Each PageRect is in PDF page coordinates, y up.
+}
+```
+
+`PageTextLines.boxes` gives the same boxes for a raw-text range, such as a
+saved highlight. `tool/match_boxes_check.dart` checks the boxes for real
+search hits in a PDF:
+
+```sh
+dart build cli -t tool/match_boxes_check.dart -o build/match_boxes_check
+PDFIUM_PATH=$PWD/build/match_boxes_check/bundle/lib/libpdfium_dart.dylib \
+  build/match_boxes_check/bundle/bin/match_boxes_check book.pdf
+```
+
 ## Reading pages one at a time
 
 Implement `PdfTextSource` over your engine, then read pages one at a time.
@@ -93,8 +122,8 @@ other indexes, such as SQLite FTS5: store `text` and `alt` in two columns.
 
 ## Not included
 
-OCR (scanned PDFs have no text to extract), rendering, viewer widgets, and
-match highlighting, which belongs to the app or `searchlight_highlight`.
+OCR (scanned PDFs have no text to extract), rendering, and viewer widgets.
+Painting the match boxes belongs to the app.
 
 ## Background
 
