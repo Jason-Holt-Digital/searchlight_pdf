@@ -18,38 +18,50 @@ Future<void> main(List<String> args) async {
     await PdfPageIndex.disk(tmp.path)
         .index(_TextSource(raw), bookId: 'book')
         .drain<void>();
-    final runs = <double>[];
-    final pageTextRuns = <double>[];
-    late int pageCount;
-    for (var run = 0; run < 6; run++) {
+    final pages = PdfPageIndex.disk(tmp.path).pages('book');
+    // Each read opens a fresh index, so no run reuses another's open files.
+    (double, Map<int, String?>) timed(
+      Map<int, String?> Function(PdfPageIndex) read,
+    ) {
       final index = PdfPageIndex.disk(tmp.path);
-      final sw = Stopwatch()..start();
-      final pages = index.pages('book');
-      final read = <int, String>{};
-      for (var i = 0; i < pages.length; i += PdfPageIndex.batchSize) {
-        read.addAll(
-          index.readPages('book', pages.skip(i).take(PdfPageIndex.batchSize)),
-        );
-      }
-      final ms = sw.elapsedMicroseconds / 1000;
-      final other = PdfPageIndex.disk(tmp.path);
-      final sw2 = Stopwatch()..start();
-      final viaPageText = {
-        for (final page in pages) page: other.pageText('book', page)!['text'],
-      };
-      final ms2 = sw2.elapsedMicroseconds / 1000;
+      final watch = Stopwatch()..start();
+      final result = read(index);
+      return (watch.elapsedMicroseconds / 1000, result);
+    }
+
+    Map<int, String?> batched(PdfPageIndex index) => {
+      for (var i = 0; i < pages.length; i += PdfPageIndex.batchSize)
+        ...index.readPages('book', pages.skip(i).take(PdfPageIndex.batchSize)),
+    };
+    Map<int, String?> onePerPage(PdfPageIndex index) => {
+      for (final page in index.pages('book'))
+        page: index.pageText('book', page)!['text'],
+    };
+
+    final samples = <Map<String, Object>>[];
+    for (var run = 0; run < 6; run++) {
+      // Alternate which read goes first so order effects show in the samples.
+      final readPagesFirst = run.isEven;
+      final first = timed(readPagesFirst ? batched : onePerPage);
+      final second = timed(readPagesFirst ? onePerPage : batched);
+      final (readMs, read) = readPagesFirst ? first : second;
+      final (pageTextMs, viaPageText) = readPagesFirst ? second : first;
       if (read.length != pages.length ||
           pages.any((p) => read[p] != viaPageText[p])) {
         throw StateError('readPages differs from pageText');
       }
-      pageCount = pages.length;
       if (run > 0) {
-        runs.add(ms);
-        pageTextRuns.add(ms2);
+        samples.add({
+          'first': readPagesFirst ? 'readPages' : 'pageText',
+          'readPagesMs': readMs,
+          'pageTextMs': pageTextMs,
+        });
       }
     }
-    runs.sort();
-    pageTextRuns.sort();
+    final runs = [for (final s in samples) s['readPagesMs']! as double]..sort();
+    final pageTextRuns = [for (final s in samples) s['pageTextMs']! as double]
+      ..sort();
+    final pageCount = pages.length;
     final report = {
       'command': 'read-pages-perf',
       'date': DateTime.now().toUtc().toIso8601String(),
@@ -65,6 +77,7 @@ Future<void> main(List<String> args) async {
       'readPagesMedianMs': runs[runs.length ~/ 2],
       'pageTextMs': pageTextRuns,
       'pageTextMedianMs': pageTextRuns[pageTextRuns.length ~/ 2],
+      'samples': samples,
     };
     final json = const JsonEncoder.withIndent('  ').convert(report);
     if (args.length > 1) File(args[1]).writeAsStringSync('$json\n');

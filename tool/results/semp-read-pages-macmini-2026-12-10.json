@@ -1,6 +1,6 @@
 {
   "command": "read-pages-perf",
-  "date": "2026-12-09T23:23:01.553186Z",
+  "date": "2026-12-09T23:42:35.454596Z",
   "book": "TBE-RPG-Core-Rulebook-PDF-09-04-2026.txt",
   "pagesInFile": 664,
   "storedPages": 659,
@@ -10,19 +10,46 @@
     "dart": "3.14.2 (stable) (Tue Dec 1 00:07:37 2026 -0800) on \"macos_arm64\""
   },
   "readPagesMs": [
-    3.685,
-    3.708,
-    3.784,
-    5.081,
-    5.302
+    3.472,
+    3.51,
+    3.533,
+    3.637,
+    3.756
   ],
-  "readPagesMedianMs": 3.784,
+  "readPagesMedianMs": 3.533,
   "pageTextMs": [
-    11.323,
-    11.531,
-    12.004,
-    13.031,
-    14.087
+    11.201,
+    11.203,
+    11.558,
+    11.562,
+    11.816
   ],
-  "pageTextMedianMs": 12.004
+  "pageTextMedianMs": 11.558,
+  "samples": [
+    {
+      "first": "pageText",
+      "readPagesMs": 3.756,
+      "pageTextMs": 11.562
+    },
+    {
+      "first": "readPages",
+      "readPagesMs": 3.637,
+      "pageTextMs": 11.201
+    },
+    {
+      "first": "pageText",
+      "readPagesMs": 3.533,
+      "pageTextMs": 11.816
+    },
+    {
+      "first": "readPages",
+      "readPagesMs": 3.51,
+      "pageTextMs": 11.558
+    },
+    {
+      "first": "pageText",
+      "readPagesMs": 3.472,
+      "pageTextMs": 11.203
+    }
+  ]
 }
