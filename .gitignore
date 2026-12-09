@@ -1,4 +1,5 @@
 .dart_tool/
+.worktrees/
 .DS_Store
 build/
 pubspec.lock

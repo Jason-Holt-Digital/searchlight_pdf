@@ -45,6 +45,16 @@ final class _DiskPageIndex implements PdfPageIndex {
   @override
   Map<String, String>? pageText(String bookId, int page) =>
       _collection.pageText(bookId, page);
+
+  @override
+  List<int> pages(String bookId) => _collection.pageNumbers(bookId);
+
+  @override
+  Map<int, String> readPages(String bookId, Iterable<int> pages) => {
+    for (final MapEntry(key: page, value: fields)
+        in _collection.readPages(bookId, pages).entries)
+      page: fields['text'] ?? '',
+  };
 }
 
 BookState? _state(DiskGroup? group) => group == null
