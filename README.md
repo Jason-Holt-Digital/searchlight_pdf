@@ -108,7 +108,7 @@ grid-based -> rules p.3 {alt: [(end: 14, start: 10), (end: 20, start: 15)]}
 - `int get pageCount`: total pages in the PDF.
 - `Future<String> loadPageText(int pageNumber)`: returns the raw text of 1-based `pageNumber` (`1` through `pageCount`), or `''` for a page without text.
 
-`PdfBookIndexer` and `readPdfPages` call `loadPageText` sequentially in ascending page order (skipping committed batches on resume) and never close or dispose the source.
+`PdfBookIndexer` and `readPdfPages` call `loadPageText` one page at a time in ascending page order (skipping committed batches on resume) and never close or dispose the source. If Searchlight drops a damaged batch during a run, `PdfBookIndexer` makes another pass that reads that batch's pages again, so a source must be able to return any page more than once.
 Close or dispose the underlying PDF document yourself when you are done.
 
 Example with `pdfrx_engine` (in Flutter apps, import `package:pdfrx/pdfrx.dart` instead; `PdfDocument` exposes the same API):
@@ -395,7 +395,7 @@ Each inner list represents one match in page order (so you can scroll to the fir
 ### Known limits
 
 - **Rotated pages (`/Rotate`) and line-break hyphens**: On pages with `/Rotate`, PDFium drops the end-of-line `U+0002` hyphen mark, so words split across lines there are not rejoined ([#4](https://github.com/Jason-Holt-Digital/searchlight_pdf/issues/4)). `matchBoxes` still works on rotated pages using unrotated page coordinates.
-- **Caseless scripts**: Rejoining across `U+0002` and `U+00AD` needs letters with upper and lower case (Latin, Greek, Cyrillic, Armenian, and similar). In Hebrew, Arabic, CJK, and other caseless scripts the halves stay separate words (`שלו\u0002\r\nם` becomes `שלו ם`).
+- **Caseless scripts**: Rejoining across `U+0002` and `U+00AD` needs letters with upper and lower case (Latin, Greek, Cyrillic, Armenian, and similar). In Hebrew, Arabic, CJK, and other caseless scripts the word is not rejoined: `U+0002` becomes a space and a line break stays a space, so the halves are separate words (`שלו\u0002\r\nם` becomes `שלו ם`); a soft hyphen (`U+00AD`) with no whitespace around it is simply removed (`שלו\u00ADם` becomes `שלום`).
 - **Plain ASCII line-break hyphens**: Only `U+0002` and `U+00AD` trigger word rejoining; engines emitting a literal ASCII `-` before a newline are not rejoined.
 - **Letter-spaced collapsing**: Only runs of 4 or more single uppercase letters separated by single ASCII spaces collapse; shorter runs and lowercase letter-spaced text stay separated.
 
