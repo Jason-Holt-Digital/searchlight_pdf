@@ -6,11 +6,10 @@
 [![Publisher](https://img.shields.io/badge/publisher-jasonholtdigital.com-2b7cff)](https://pub.dev/publishers/jasonholtdigital.com)
 
 `searchlight_pdf` is the pure-Dart PDF companion to [Searchlight](https://pub.dev/packages/searchlight).
-It cleans PDF page text so full-text search matches what readers see on the page, indexes books into Searchlight on disk or in memory, and maps search hits back to highlight rectangles in PDF page coordinates.
+It cleans PDF page text so full-text search matches what readers see on the page, hands the cleaned pages to Searchlight to index on disk or in memory, and maps search hits back to highlight rectangles in PDF page coordinates.
 
-The package does not bundle a PDF parser or renderer.
-Apps that display PDFs already ship an engine (such as `pdfrx` or `pdfrx_engine`).
-You expose raw page text through `PdfTextSource`, keeping `searchlight_pdf` pure Dart with no native or Flutter dependency of its own.
+It works with any PDF engine that can extract page text, such as `pdfrx`, `pdfrx_engine` or `syncfusion_flutter_pdf`.
+You pass each page's raw text in through `PdfTextSource`, so `searchlight_pdf` stays pure Dart with no native or Flutter dependency of its own.
 
 ## How the pieces fit
 
