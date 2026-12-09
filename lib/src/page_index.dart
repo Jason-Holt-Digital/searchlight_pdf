@@ -273,13 +273,27 @@ final class _MemoryWriter implements PageWriter {
 
   final _MemoryPageIndex _index;
   final String _bookId;
+  _MemoryBook? _book;
+
+  // The book this run writes. A run whose book was removed fails instead
+  // of writing into a new one that lacks the earlier batches.
+  _MemoryBook _current() {
+    final book = _book ??= _index._books.putIfAbsent(_bookId, _MemoryBook.new);
+    if (!identical(_index._books[_bookId], book)) {
+      throw StateError('Book $_bookId was removed while it was indexed');
+    }
+    return book;
+  }
 
   @override
-  Future<BookState?> start() async => _index._books[_bookId]?.state;
+  Future<BookState?> start() async {
+    _book = _index._books[_bookId];
+    return _book?.state;
+  }
 
   @override
   Future<BookState> putBatch(int batch, int firstPage, List<String> raw) async {
-    final book = _index._books.putIfAbsent(_bookId, _MemoryBook.new);
+    final book = _current();
     for (final (number, text) in pagesWithText(firstPage, raw)) {
       final id = _MemoryPageIndex._id(_bookId, number);
       _index._db.insert({
@@ -298,7 +312,7 @@ final class _MemoryWriter implements PageWriter {
 
   @override
   Future<BookState?> finish() async {
-    final book = _index._books.putIfAbsent(_bookId, _MemoryBook.new);
+    final book = _current();
     book.complete = true;
     return book.state;
   }

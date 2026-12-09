@@ -263,6 +263,25 @@ void main() {
     }
   });
 
+  test('a memory run whose book is removed fails', () async {
+    final index = PdfPageIndex.memory();
+    await expectLater(
+      index
+          .index(
+            _Source(
+              onRead: (page) {
+                if (page == 33) index.remove('book');
+              },
+            ),
+            bookId: 'book',
+          )
+          .drain<void>(),
+      throwsStateError,
+    );
+    expect(index.bookIds, isEmpty);
+    expect(index.pageText('book', 1), isNull);
+  });
+
   test('a run that keeps losing batches fails after three passes', () async {
     final writer = _ForgetfulWriter();
     await expectLater(
