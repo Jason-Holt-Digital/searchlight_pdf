@@ -1,4 +1,4 @@
-// Indexes a PDF with PdfBookIndexer, searches it, and maps each hit's match
+// Indexes a PDF with PdfPageIndex.disk, searches it, and maps each hit's match
 // ranges to line boxes with matchBoxes. Checks that every box lies inside
 // its page and that every matched glyph's centre lies inside a box.
 //
@@ -59,7 +59,7 @@ Future<bool> _check(String path, List<String> queries) async {
   final document = await PdfDocument.openFile(path);
   final temp = Directory.systemTemp.createTempSync('match_boxes_check_');
   try {
-    await PdfBookIndexer(
+    await PdfPageIndex.disk(
       temp.path,
     ).index(_PdfrxSource(document), bookId: 'book').drain<void>();
     final collection = DiskCollection.open(temp.path);

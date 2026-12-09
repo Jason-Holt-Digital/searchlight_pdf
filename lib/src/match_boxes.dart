@@ -50,7 +50,7 @@ final class PageRect {
 /// The line boxes of each match in [matches], a hit's ranges by field name
 /// on a page normalized as [page], whose raw text is laid out as [lines].
 ///
-/// Reads the `text` and `alt` fields of `PdfPageRecord` hits and
+/// Reads the `text` and `alt` fields of `PdfPageIndex` hits and
 /// ignores other fields. Returns one list per match, ordered by position on
 /// the page, with one box per line the match spans. A match in `alt` marks
 /// each split word it touches whole, both halves, with one list per word. A

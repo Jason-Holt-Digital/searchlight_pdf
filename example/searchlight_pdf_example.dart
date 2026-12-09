@@ -21,29 +21,24 @@ Future<void> main() async {
     'The ele\u0002\r\nments of a grid\u0002based map.',
   ]);
 
-  final db = Searchlight.create(schema: PdfPageRecord.schema);
-  final pages = <String, PdfPageRecord>{};
-  await for (final record in readPdfPages(source, documentId: 'rules')) {
-    db.insert(record.toSearchlightRecord());
-    pages[record.id] = record;
-  }
+  // PdfPageIndex.disk(directory) stores the same pages on disk instead.
+  final pages = PdfPageIndex.memory();
+  await pages.index(source, bookId: 'rules').drain<void>();
+  final search = SearchIndex([pages.retriever]);
 
   // "based" is found through alt, which keeps both parts of "grid-based".
   for (final words in ['combat', 'elements', 'based']) {
-    final result = db.search(
-      query: Query.parse(words),
-      properties: const ['text', 'alt'],
-    );
-    for (final hit in result.hits) {
-      final page = pages[hit.id]!;
-      print('$words: page ${page.page}, "${page.text.text}"');
+    for (final hit in search.search(Query.parse(words)).hits) {
+      final page = hit.page!;
+      print('$words: page $page, "${pages.pageText('rules', page)!['text']}"');
       // Raw-text ranges index the engine's character boxes, for
       // highlighting with matchBoxes or PageTextLines.boxes.
+      final text = normalizePdfPageText(await source.loadPageText(page));
       final raw = [
         for (final m in hit.matches['text'] ?? const [])
-          page.text.rawRange(m.start, m.end),
+          text.rawRange(m.start, m.end),
         for (final m in hit.matches['alt'] ?? const [])
-          ...page.text.altRawRanges(m.start, m.end),
+          ...text.altRawRanges(m.start, m.end),
       ];
       print(
         '  raw text ranges: ${[for (final r in raw) '${r.start}-${r.end}']}',

@@ -1,4 +1,4 @@
-// Indexes a PDF with PdfBookIndexer into a temporary DiskCollection while
+// Indexes a PDF with PdfPageIndex.disk into a temporary DiskCollection while
 // another collection on the same folder searches it, and checks that the
 // hit count only grows and ends at the final count.
 //
@@ -97,7 +97,7 @@ Future<bool> _index(String path, Query query) async {
       ]);
     });
     final batches = <List<Object>>[];
-    await for (final p in PdfBookIndexer(
+    await for (final p in PdfPageIndex.disk(
       temp.path,
     ).index(source, bookId: 'book')) {
       batches.add([
