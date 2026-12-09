@@ -190,7 +190,7 @@ Native platforms only.
 - **Live search**: Every committed batch becomes searchable as soon as a `DiskCollection` reader calls `refresh()`.
 - **Blank pages skipped**: Pages whose normalized `text` is empty are not indexed. `PdfIndexProgress.pagesRead` counts all pages read; `searchablePages` counts only pages with text.
 - **Progress events**: Emits one `PdfIndexProgress` event with `complete == false` after each newly committed batch, then one with `complete == true` after `finishGroup(bookId)` merges the batches into one segment. An already-complete `bookId` emits one `complete == true` event immediately without calling `source.loadPageText`.
-- **Resumable and crash-safe**: Cancelling the subscription stops after the current batch commits. Calling `index` again with the same `bookId` after cancellation, a source error, or a process crash skips committed batches and merges to the same final index.
+- **Resumable and crash-safe**: Cancelling the subscription stops after the current batch commits. Calling `index` again with the same `bookId` after cancellation, a source error, or a process crash skips committed batches and merges to the same final index. If a batch write finds an earlier batch's segment missing or damaged, Searchlight drops that batch; `index` writes it again before finishing (up to 3 passes, then the stream fails with `StateError`).
 
 ```dart
 import 'package:searchlight/searchlight.dart';
@@ -395,6 +395,7 @@ Each inner list represents one match in page order (so you can scroll to the fir
 ### Known limits
 
 - **Rotated pages (`/Rotate`) and line-break hyphens**: On pages with `/Rotate`, PDFium drops the end-of-line `U+0002` hyphen mark, so words split across lines there are not rejoined ([#4](https://github.com/Jason-Holt-Digital/searchlight_pdf/issues/4)). `matchBoxes` still works on rotated pages using unrotated page coordinates.
+- **Caseless scripts**: Rejoining across `U+0002` and `U+00AD` needs letters with upper and lower case (Latin, Greek, Cyrillic, Armenian, and similar). In Hebrew, Arabic, CJK, and other caseless scripts the halves stay separate words (`שלו\u0002\r\nם` becomes `שלו ם`).
 - **Plain ASCII line-break hyphens**: Only `U+0002` and `U+00AD` trigger word rejoining; engines emitting a literal ASCII `-` before a newline are not rejoined.
 - **Letter-spaced collapsing**: Only runs of 4 or more single uppercase letters separated by single ASCII spaces collapse; shorter runs and lowercase letter-spaced text stay separated.
 

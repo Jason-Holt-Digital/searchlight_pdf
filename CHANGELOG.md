@@ -20,7 +20,9 @@ First release on pub.dev. Requires `searchlight` `^0.3.0`.
   Searchlight schema.
 - `PdfBookIndexer`: indexes a book into a Searchlight `DiskCollection` in
   32-page batch segments on a worker isolate, reports progress that counts
-  only pages with text, and resumes from the last committed batch.
+  only pages with text, and resumes from the last committed batch. A batch
+  Searchlight drops as damaged during a run is written again before the
+  book is finished.
 - `matchBoxes`, `PageTextLines` and `PageRect`: map a hit's ranges on
   `text` or `alt` to line boxes from the engine's character boxes, for
   lines across the page or set sideways. Boxes are in the page's unrotated
@@ -33,6 +35,8 @@ First release on pub.dev. Requires `searchlight` `^0.3.0`.
 
 - On a page with `/Rotate`, pdfium drops the hyphen at the end of a line,
   so a word split across lines there is not rejoined (#4).
+- Split words are rejoined only in scripts with upper and lower case; in
+  Hebrew, Arabic, CJK and other caseless scripts the halves stay separate.
 
 ## [0.1.0-dev.1] - 2026-03-30
 

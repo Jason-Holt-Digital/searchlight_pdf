@@ -189,6 +189,30 @@ void main() {
     expect(DiskCollection.open(dir('a')).groups['book']!.batches, [0]);
   });
 
+  test('a batch lost while resuming is written again', () async {
+    await PdfBookIndexer(
+      dir('whole'),
+    ).index(_Source(), bookId: 'book').drain<void>();
+
+    final indexer = PdfBookIndexer(dir('resumed'));
+    await indexer.index(_Source(), bookId: 'book').first;
+    for (final file in Directory('${dir('resumed')}/segments').listSync()) {
+      file.deleteSync();
+    }
+
+    final source = _Source();
+    final events = await indexer.index(source, bookId: 'book').toList();
+
+    expect(source.requested, [
+      for (var p = 33; p <= 100; p++) p,
+      for (var p = 1; p <= 32; p++) p,
+    ]);
+    expect(events.last.complete, isTrue);
+    expect(events.where((e) => e.complete), hasLength(1));
+    expect(DiskCollection.open(dir('resumed')).needsRebuild, isFalse);
+    expect(_dump(dir('resumed')), _dump(dir('whole')));
+  });
+
   test('a complete book is left as it is', () async {
     final indexer = PdfBookIndexer(dir('a'));
     await indexer.index(_Source(), bookId: 'book').drain<void>();
