@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-09
 
 First release on pub.dev. Requires `searchlight` `^0.3.0`.
 
