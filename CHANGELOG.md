@@ -2,39 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-09
 
-### Added
-
-- `PdfBookIndexer`: indexes a book into a Searchlight `DiskCollection` in
-  32-page batch segments on a worker isolate, reports progress that counts
-  only pages with text, and resumes from the last committed batch.
-- `tool/index_pdf.dart`: indexes a PDF through `pdfrx_engine` while
-  searching it, and reports peak memory without PDFium.
-- `matchBoxes`, `PageTextLines` and `PageRect`: map a hit's ranges on
-  `text` or `alt` to line boxes from the engine's character boxes, for
-  lines across the page or set sideways.
-- `NormalizedPageText.altRawRanges`: maps a range in `alt` to the raw
-  text of each whole split word it touches.
-- `tool/match_boxes_check.dart`: checks the boxes for real hits in a PDF.
-
-### Changed
-
-- Depends on `searchlight` from its git repository until 0.3.0 is published,
-  for `DiskCollection`.
-
-## [0.1.0] - 2026-11-25
+First release on pub.dev. Requires `searchlight` `^0.3.0`.
 
 ### Added
 
 - `PdfTextSource`: the interface an app implements over its PDF engine.
 - `normalizePdfPageText`: rejoins words split by pdfium's hyphen mark
-  (U+0002) or a soft hyphen (U+00AD) and keeps their parts as extra terms, collapses letter-spaced capitals,
-  expands ligatures, straightens apostrophes, and collapses whitespace and
-  control characters. `NormalizedPageText.rawRange` maps normalized ranges back to
-  the raw text.
+  (U+0002) or a soft hyphen (U+00AD) and keeps their parts in `alt`,
+  collapses letter-spaced capitals, expands ligatures, straightens
+  apostrophes, and collapses whitespace and control characters.
+  `NormalizedPageText.rawRange` maps a range in `text` back to the raw
+  text, and `NormalizedPageText.altRawRanges` maps a range in `alt` to the
+  raw text of each whole split word it touches.
 - `readPdfPages` and `PdfPageRecord`: page-at-a-time records with a
   Searchlight schema.
+- `PdfBookIndexer`: indexes a book into a Searchlight `DiskCollection` in
+  32-page batch segments on a worker isolate, reports progress that counts
+  only pages with text, and resumes from the last committed batch. A batch
+  Searchlight drops as damaged during a run is written again before the
+  book is finished.
+- `matchBoxes`, `PageTextLines` and `PageRect`: map a hit's ranges on
+  `text` or `alt` to line boxes from the engine's character boxes, for
+  lines across the page or set sideways. Boxes are in the page's unrotated
+  coordinates, so on a page with `/Rotate` the caller turns them with the
+  page.
+- `tool/index_pdf.dart` and `tool/match_boxes_check.dart`: index a real
+  PDF through `pdfrx_engine` and check the match boxes for real hits.
+
+### Known limits
+
+- On a page with `/Rotate`, pdfium drops the hyphen at the end of a line,
+  so a word split across lines there is not rejoined (#4).
+- Split words are rejoined only in scripts with upper and lower case; in
+  Hebrew, Arabic, CJK and other caseless scripts the halves stay separate.
 
 ## [0.1.0-dev.1] - 2026-03-30
 

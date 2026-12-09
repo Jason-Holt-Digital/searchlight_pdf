@@ -99,36 +99,52 @@ final class PdfBookIndexer {
         );
         return;
       }
-      final committed = {...?group?.batches};
+      var committed = {...?group?.batches};
       // An empty book still commits batch 0, so it can be finished.
       final batchCount = pageCount == 0 ? 1 : (pageCount - 1) ~/ batchSize + 1;
-      var pagesRead = 0;
-      for (final batch in committed) {
-        pagesRead += _pageRange(batch, pageCount).length;
-      }
       var searchablePages = group?.pages ?? 0;
-      for (var batch = 0; batch < batchCount; batch++) {
-        if (committed.contains(batch)) continue;
-        final pages = _pageRange(batch, pageCount);
-        final raw = [for (final page in pages) await source.loadPageText(page)];
-        requests.send((batch, pages.firstOrNull ?? 1, raw));
-        searchablePages += await reply<int>();
-        pagesRead += pages.length;
-        yield PdfIndexProgress._(
-          pagesRead: pagesRead,
-          searchablePages: searchablePages,
-          pageCount: pageCount,
-          complete: false,
-        );
+      // A batch write can find an earlier batch damaged and drop it, which
+      // leaves the group unfinished; the next pass writes it again.
+      for (var pass = 1; ; pass++) {
+        var pagesRead = 0;
+        for (final batch in committed) {
+          pagesRead += _pageRange(batch, pageCount).length;
+        }
+        for (var batch = 0; batch < batchCount; batch++) {
+          if (committed.contains(batch)) continue;
+          final pages = _pageRange(batch, pageCount);
+          final raw = [
+            for (final page in pages) await source.loadPageText(page),
+          ];
+          requests.send((batch, pages.firstOrNull ?? 1, raw));
+          searchablePages += await reply<int>();
+          pagesRead += pages.length;
+          yield PdfIndexProgress._(
+            pagesRead: pagesRead,
+            searchablePages: searchablePages,
+            pageCount: pageCount,
+            complete: false,
+          );
+        }
+        requests.send(null);
+        final finished = await reply<DiskGroup?>();
+        if (finished != null && finished.complete) {
+          yield PdfIndexProgress._(
+            pagesRead: pageCount,
+            searchablePages: finished.pages,
+            pageCount: pageCount,
+            complete: true,
+          );
+          return;
+        }
+        if (pass == 3) {
+          throw StateError(
+            'Could not complete $bookId: its batches kept being lost',
+          );
+        }
+        committed = {...?finished?.batches};
+        searchablePages = finished?.pages ?? 0;
       }
-      requests.send(null);
-      await reply<void>();
-      yield PdfIndexProgress._(
-        pagesRead: pageCount,
-        searchablePages: searchablePages,
-        pageCount: pageCount,
-        complete: true,
-      );
     } finally {
       // Between batches the worker is idle, so killing it never interrupts
       // a write.
@@ -154,8 +170,9 @@ final class PdfBookIndexer {
         replies.send(_putBatch(collection, bookId, batch, firstPage, raw));
       } else {
         collection.finishGroup(bookId);
-        replies.send(true);
-        requests.close();
+        final group = collection.groups[bookId];
+        replies.send(group);
+        if (group != null && group.complete) requests.close();
       }
     });
   }

@@ -153,9 +153,14 @@ void main() {
         db.insert(record.toSearchlightRecord());
       }
 
-      List<String> pagesFor(String term) => [
+      List<String> pagesFor(String words) => [
         for (final hit
-            in db.search(term: term, properties: const ['text', 'alt']).hits)
+            in db
+                .search(
+                  query: Query.parse(words),
+                  properties: const ['text', 'alt'],
+                )
+                .hits)
           hit.id,
       ];
       expect(pagesFor('elements'), ['rules#2']);
