@@ -1,22 +1,5 @@
-import 'package:searchlight/searchlight.dart';
 import 'package:searchlight_pdf/searchlight_pdf.dart';
 import 'package:test/test.dart';
-
-final class _ListSource implements PdfTextSource {
-  _ListSource(this.pages);
-
-  final List<String> pages;
-  final loaded = <int>[];
-
-  @override
-  int get pageCount => pages.length;
-
-  @override
-  Future<String> loadPageText(int pageNumber) async {
-    loaded.add(pageNumber);
-    return pages[pageNumber - 1];
-  }
-}
 
 void main() {
   group('normalizePdfPageText', () {
@@ -123,48 +106,6 @@ void main() {
         'non\u0002player',
         'non\u0002player\u0002\r\ncharacter',
       ]);
-    });
-  });
-
-  group('readPdfPages', () {
-    test('reads one page at a time from the given page', () async {
-      final source = _ListSource(['one', 'two', 'thr\u0002ee', 'four']);
-
-      final records = await readPdfPages(
-        source,
-        documentId: 'rules',
-        fromPage: 2,
-      ).take(2).toList();
-
-      expect(
-        [for (final r in records) (r.id, r.page, r.text.text)],
-        [('rules#2', 2, 'two'), ('rules#3', 3, 'three')],
-      );
-      expect(source.loaded, [2, 3]);
-    });
-
-    test('records index into Searchlight and find rejoined words', () async {
-      final db = Searchlight.create(schema: PdfPageRecord.schema);
-      final source = _ListSource([
-        'Chapter one',
-        'The ele\u0002\r\nments of a grid\u0002based map',
-      ]);
-      await for (final record in readPdfPages(source, documentId: 'rules')) {
-        db.insert(record.toSearchlightRecord());
-      }
-
-      List<String> pagesFor(String words) => [
-        for (final hit
-            in db
-                .search(
-                  query: Query.parse(words),
-                  properties: const ['text', 'alt'],
-                )
-                .hits)
-          hit.id,
-      ];
-      expect(pagesFor('elements'), ['rules#2']);
-      expect(pagesFor('grid'), ['rules#2']);
     });
   });
 }

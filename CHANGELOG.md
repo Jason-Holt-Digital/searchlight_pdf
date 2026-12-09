@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- `PdfPageIndex`, the searchable text of PDF books, with two adapters.
+  `PdfPageIndex.disk(directory)` stores pages in a `DiskCollection` and
+  writes batches on a short-lived isolate; `PdfPageIndex.memory()` keeps
+  them in a `Searchlight` database and works on the web. Both read pages in
+  batches of `PdfPageIndex.batchSize` (32), skip pages without text, resume
+  a stopped run from the committed batches, and report `progress(bookId,
+  pageCount:)`. Search them through `retriever` in a `SearchIndex`; hits
+  have the id `page:<bookId>:<page>`, kind `page` and the book as group.
+  `pageText`, `bookIds`, `remove`, `refresh` and `needsRebuild` complete
+  the interface. Indexing and search share one tokenizer.
+
+### Removed
+
+- **Breaking:** `PdfBookIndexer`, replaced by `PdfPageIndex.disk`. Its
+  `index` stream and `PdfIndexProgress` are unchanged; `progress` replaces
+  working out saved progress from `DiskGroup.batches`.
+- **Breaking:** `PdfPageRecord` and `readPdfPages`, replaced by
+  `PdfPageIndex.memory`.
+
+### Changed
+
+- **Breaking:** requires `searchlight` `^0.4.0`.
+- The library imports `dart:isolate` only on platforms with `dart:io`, so
+  it compiles for the web.
 ## [0.1.0] - 2026-12-09
 
 First release on pub.dev. Requires `searchlight` `^0.3.0`.

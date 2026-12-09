@@ -1,0 +1,6 @@
+# Until searchlight 0.4.0 is on pub.dev, resolve it from git main.
+dependency_overrides:
+  searchlight:
+    git:
+      url: https://github.com/Jason-Holt-Digital/searchlight.git
+      ref: main

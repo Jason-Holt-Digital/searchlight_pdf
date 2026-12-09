@@ -1,0 +1,309 @@
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:searchlight/searchlight.dart';
+import 'package:searchlight_pdf/searchlight_pdf.dart';
+import 'package:test/test.dart';
+
+const _blankPages = {5, 40, 41, 97, 98, 99, 100};
+
+// 100 pages: four batches of 32, 32, 32, and 4. Batch 3 has no text at all.
+String _rawPage(int page) {
+  if (page == 40) return '  \n\t ';
+  if (_blankPages.contains(page)) return '';
+  final fire = page % 3 == 0 ? ' and fire' : '';
+  return 'Page $page tells of dragons$fire.\nGrid\u0002based ele\u0002ments.';
+}
+
+final class _Source implements PdfTextSource {
+  _Source({this.failAt});
+
+  final int? failAt;
+  final requested = <int>[];
+
+  @override
+  int get pageCount => 100;
+
+  @override
+  Future<String> loadPageText(int pageNumber) async {
+    if (pageNumber == failAt) throw StateError('read failed');
+    requested.add(pageNumber);
+    return _rawPage(pageNumber);
+  }
+}
+
+String _upper(String word) => word.toUpperCase();
+
+const _queries = ['dragons', '"and fire"', 'elements', 'grid', 'ele'];
+
+// Everything a reader of the index can observe about the book, except
+// scores, which each adapter's engine computes its own way.
+Object? _dump(PdfPageIndex index) {
+  final search = SearchIndex([index.retriever]);
+  final progress = index.progress('book', pageCount: 100);
+  return {
+    'books': index.bookIds,
+    'progress': [
+      progress.pagesRead,
+      progress.searchablePages,
+      progress.complete,
+    ],
+    for (var page = 1; page <= 100; page++)
+      'page $page': index.pageText('book', page),
+    for (final query in _queries)
+      query: {
+        for (final hit in search.search(Query.parse(query), limit: 200).hits)
+          hit.id: [hit.kind, hit.group, hit.page, hit.matches],
+      },
+  };
+}
+
+typedef _Progress = (int, int, int, bool);
+
+List<_Progress> _events(List<PdfIndexProgress> events) => [
+  for (final e in events)
+    (e.pagesRead, e.searchablePages, e.pageCount, e.complete),
+];
+
+void main() {
+  late Directory temp;
+
+  setUp(() => temp = Directory.systemTemp.createTempSync('pdf_page_index_'));
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  // Each adapter, with a way to open the same index again: a new instance
+  // on the same folder for disk, the same instance in memory.
+  final adapters = <String, PdfPageIndex Function(String name) Function()>{
+    'disk': () =>
+        (name) => PdfPageIndex.disk('${temp.path}/$name'),
+    'memory': () {
+      final opened = <String, PdfPageIndex>{};
+      return (name) => opened.putIfAbsent(name, PdfPageIndex.memory);
+    },
+  };
+
+  for (final MapEntry(key: adapter, value: makeOpener) in adapters.entries) {
+    group(adapter, () {
+      late PdfPageIndex Function(String name) open;
+      setUp(() => open = makeOpener());
+
+      test('progress counts only pages with text', () async {
+        final index = open('a');
+        expect(_events(await index.index(_Source(), bookId: 'book').toList()), [
+          (32, 31, 100, false),
+          (64, 61, 100, false),
+          (96, 93, 100, false),
+          (100, 93, 100, false),
+          (100, 93, 100, true),
+        ]);
+        final progress = open('a').progress('book', pageCount: 100);
+        expect((progress.pagesRead, progress.searchablePages), (100, 93));
+        expect(progress.complete, isTrue);
+      });
+
+      test('a cancelled run resumes to the same index as one run', () async {
+        await open('whole').index(_Source(), bookId: 'book').drain<void>();
+
+        final first = await open(
+          'resumed',
+        ).index(_Source(), bookId: 'book').first;
+        expect((first.pagesRead, first.complete), (32, false));
+        final progress = open('resumed').progress('book', pageCount: 100);
+        expect(
+          (progress.pagesRead, progress.searchablePages, progress.complete),
+          (32, 31, false),
+        );
+        final source = _Source();
+        final events = await open(
+          'resumed',
+        ).index(source, bookId: 'book').toList();
+
+        expect(source.requested, [for (var p = 33; p <= 100; p++) p]);
+        expect(_events(events).first, (64, 61, 100, false));
+        expect(_dump(open('resumed')), _dump(open('whole')));
+      });
+
+      test('a run whose source fails resumes to the same index', () async {
+        await open('whole').index(_Source(), bookId: 'book').drain<void>();
+
+        await expectLater(
+          open(
+            'resumed',
+          ).index(_Source(failAt: 50), bookId: 'book').drain<void>(),
+          throwsStateError,
+        );
+        expect(open('resumed').progress('book', pageCount: 100).pagesRead, 32);
+        final source = _Source();
+        await open('resumed').index(source, bookId: 'book').drain<void>();
+
+        expect(source.requested.first, 33);
+        expect(_dump(open('resumed')), _dump(open('whole')));
+      });
+
+      test('a complete book is left as it is', () async {
+        await open('a').index(_Source(), bookId: 'book').drain<void>();
+        final before = _dump(open('a'));
+
+        final source = _Source();
+        final events = await open('a').index(source, bookId: 'book').toList();
+
+        expect(source.requested, isEmpty);
+        expect(_events(events), [(100, 93, 100, true)]);
+        expect(_dump(open('a')), before);
+      });
+
+      test('pages are searchable as each batch commits', () async {
+        final index = open('a');
+        final search = SearchIndex([index.retriever]);
+        final totals = <int>[];
+        await for (final _ in index.index(_Source(), bookId: 'book')) {
+          totals.add(search.search(Query.parse('dragons'), limit: 0).total);
+        }
+        expect(totals, [31, 61, 93, 93, 93]);
+      });
+
+      test('hits name the book, the page and the matched words, without '
+          'stop words', () async {
+        final index = open('a');
+        await index.index(_Source(), bookId: 'book').drain<void>();
+        final hit = SearchIndex([
+          index.retriever,
+        ]).search(Query.parse('"and fire"'), limit: 1).hits.single;
+        expect(
+          (hit.id, hit.kind, hit.group),
+          ('page:book:${hit.page}', 'page', 'book'),
+        );
+        final text = index.pageText('book', hit.page!)!['text']!;
+        expect(
+          [
+            for (final r in hit.matches['text']!)
+              text.substring(r.start, r.end),
+          ],
+          ['fire'],
+        );
+      });
+
+      test('blank pages are not stored', () async {
+        final index = open('a');
+        await index.index(_Source(), bookId: 'book').drain<void>();
+        for (final page in _blankPages) {
+          expect(index.pageText('book', page), isNull, reason: '$page');
+        }
+        expect(index.pageText('book', 1), isNotNull);
+      });
+
+      test('remove drops a book and its pages', () async {
+        final index = open('a');
+        await index.index(_Source(), bookId: 'book').drain<void>();
+        await index.index(_Source(), bookId: 'other').drain<void>();
+        index.remove('book');
+        expect(index.bookIds, {'other'});
+        expect(index.pageText('book', 1), isNull);
+        expect(index.progress('book', pageCount: 100).pagesRead, 0);
+        final hits = SearchIndex([
+          index.retriever,
+        ]).search(Query.parse('dragons'), limit: 200).hits;
+        expect({for (final h in hits) h.group}, {'other'});
+        index.remove('missing');
+      });
+
+      test('both adapters store the same book', () async {
+        final other = adapter == 'disk'
+            ? PdfPageIndex.memory()
+            : PdfPageIndex.disk('${temp.path}/other');
+        await open('a').index(_Source(), bookId: 'book').drain<void>();
+        await other.index(_Source(), bookId: 'book').drain<void>();
+        expect(_dump(open('a')), _dump(other));
+      });
+    });
+  }
+
+  group('disk', () {
+    String dir(String name) => '${temp.path}/$name';
+
+    test('a stop before the book is finished resumes with no reads', () async {
+      await PdfPageIndex.disk(
+        dir('whole'),
+      ).index(_Source(), bookId: 'book').drain<void>();
+
+      final first = await PdfPageIndex.disk(
+        dir('resumed'),
+      ).index(_Source(), bookId: 'book').take(4).toList();
+      expect([for (final e in first) e.complete], [false, false, false, false]);
+      expect(
+        DiskCollection.open(dir('resumed')).groups['book']!.complete,
+        isFalse,
+      );
+
+      final source = _Source();
+      final events = await PdfPageIndex.disk(
+        dir('resumed'),
+      ).index(source, bookId: 'book').toList();
+
+      expect(source.requested, isEmpty);
+      expect(_events(events), [(100, 93, 100, true)]);
+      expect(
+        _dump(PdfPageIndex.disk(dir('resumed'))),
+        _dump(PdfPageIndex.disk(dir('whole'))),
+      );
+    });
+
+    test('refuses a custom stemmer, which it cannot record', () {
+      expect(
+        () =>
+            PdfPageIndex.disk(dir('a'), tokenizer: Tokenizer(stemmer: _upper)),
+        throwsArgumentError,
+      );
+    });
+
+    test('a batch lost while resuming is written again', () async {
+      await PdfPageIndex.disk(
+        dir('whole'),
+      ).index(_Source(), bookId: 'book').drain<void>();
+
+      await PdfPageIndex.disk(
+        dir('resumed'),
+      ).index(_Source(), bookId: 'book').first;
+      for (final file in Directory('${dir('resumed')}/segments').listSync()) {
+        file.deleteSync();
+      }
+
+      final source = _Source();
+      final index = PdfPageIndex.disk(dir('resumed'));
+      final events = await index.index(source, bookId: 'book').toList();
+
+      expect(source.requested, [
+        for (var p = 33; p <= 100; p++) p,
+        for (var p = 1; p <= 32; p++) p,
+      ]);
+      expect(events.last.complete, isTrue);
+      expect(events.where((e) => e.complete), hasLength(1));
+      expect(index.needsRebuild, isFalse);
+      expect(_dump(index), _dump(PdfPageIndex.disk(dir('whole'))));
+    });
+
+    test('another instance sees new pages after refresh', () async {
+      final reader = PdfPageIndex.disk(dir('a'));
+      await PdfPageIndex.disk(
+        dir('a'),
+      ).index(_Source(), bookId: 'book').drain<void>();
+      expect(reader.bookIds, isEmpty);
+      reader.refresh();
+      expect(reader.bookIds, {'book'});
+    });
+
+    test('a folder written with another tokenizer needs a rebuild', () async {
+      await PdfPageIndex.disk(
+        dir('a'),
+      ).index(_Source(), bookId: 'book').drain<void>();
+      final index = PdfPageIndex.disk(
+        dir('a'),
+        tokenizer: Tokenizer(language: 'german'),
+      );
+      expect(index.needsRebuild, isTrue);
+      expect(index.bookIds, isEmpty);
+    });
+  });
+}
