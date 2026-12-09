@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- `PdfPageIndex.pages(bookId)` lists a book's indexed page numbers, and
+  `readPages(bookId, pages)` returns many pages' `text` at once. The disk
+  index opens each of the book's files at most once per call, where
+  `pageText` opens one per page. Needs searchlight's
+  `DiskCollection.readPages` (searchlight 0.4.2).
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

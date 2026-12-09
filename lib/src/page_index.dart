@@ -96,6 +96,16 @@ abstract interface class PdfPageIndex {
   /// The `text` and `alt` fields of [page] of book [bookId], or null when
   /// the page is not indexed.
   Map<String, String>? pageText(String bookId, int page);
+
+  /// The indexed page numbers of book [bookId], ascending. Pages without
+  /// text are not indexed, so they are absent.
+  List<int> pages(String bookId);
+
+  /// The `text` field of each of [pages] of book [bookId], keyed
+  /// by page number in ascending order; pages that are not indexed are left
+  /// out. For reading many pages at once: the disk index opens each of the
+  /// book's files at most once per call.
+  Map<int, String> readPages(String bookId, Iterable<int> pages);
 }
 
 /// A book's committed batches, searchable pages, and whether it is complete.
@@ -255,6 +265,18 @@ final class _MemoryPageIndex implements PdfPageIndex {
     if (data == null) return null;
     return {'text': data['text']! as String, 'alt': data['alt']! as String};
   }
+
+  @override
+  List<int> pages(String bookId) => [
+    for (final id in _books[bookId]?.pages ?? const <String>[])
+      _db.getById(id)!.toMap()['page']! as int,
+  ]..sort();
+
+  @override
+  Map<int, String> readPages(String bookId, Iterable<int> pages) => {
+    for (final page in {...pages}.toList()..sort())
+      if (pageText(bookId, page) case {'text': final text}) page: text,
+  };
 
   static String _id(String bookId, int page) => 'page:$bookId:$page';
 }

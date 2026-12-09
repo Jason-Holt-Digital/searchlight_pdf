@@ -226,6 +226,33 @@ void main() {
         expect(index.pageText('book', 1), isNotNull);
       });
 
+      test(
+        'pages and readPages match pageText; blank pages are absent',
+        () async {
+          final index = open('a');
+          await index.index(_Source(), bookId: 'book').drain<void>();
+          final pages = index.pages('book');
+          expect(pages, [
+            for (var p = 1; p <= 100; p++)
+              if (!_blankPages.contains(p)) p,
+          ]);
+          final read = <int, String>{};
+          for (var b = 0; b * 32 < 100; b++) {
+            read.addAll(
+              index.readPages('book', [
+                for (var p = b * 32 + 1; p <= b * 32 + 32; p++) p,
+              ]),
+            );
+          }
+          expect(read.keys, pages);
+          for (var page = 1; page <= 100; page++) {
+            expect(read[page], index.pageText('book', page)?['text']);
+          }
+          expect(index.pages('missing'), isEmpty);
+          expect(index.readPages('missing', [1]), isEmpty);
+        },
+      );
+
       test('remove drops a book and its pages', () async {
         final index = open('a');
         await index.index(_Source(), bookId: 'book').drain<void>();

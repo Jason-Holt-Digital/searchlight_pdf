@@ -17,6 +17,14 @@ environment:
 dependencies:
   searchlight: ^0.4.0
 
+# DiskCollection.pageNumbers and readPages are on searchlight main but not yet
+# published; remove this before publishing, once searchlight 0.4.2 is out.
+dependency_overrides:
+  searchlight:
+    git:
+      url: https://github.com/Jason-Holt-Digital/searchlight.git
+      ref: 8f460ca39121ef0cc19d63b6b02cabe9a928b600
+
 dev_dependencies:
   lints: ^6.0.0
   pdfrx_engine: ^0.10.5

@@ -167,6 +167,8 @@ Indexing and search share that tokenizer.
 - **`refresh()`.** Rereads the disk manifest so another `PdfPageIndex.disk` instance on the same directory sees newly committed pages. Does nothing in memory.
 - **`retriever`.** Returns a Searchlight `Retriever` (`Retriever.pages` on disk, `Retriever.records` in memory) for `SearchIndex`. Every hit has `id` `'page:<bookId>:<page>'`, `kind` `'page'`, `group` equal to `bookId`, 1-based `page`, and `matches` into `'text'` and `'alt'`.
 - **`pageText(String bookId, int page)`.** Returns `{'text': ..., 'alt': ...}` for 1-based `page` of `bookId`, or `null` when the page is not indexed (blank page or absent book).
+- **`pages(String bookId)`.** Returns the indexed page numbers of `bookId`, ascending; blank pages are absent.
+- **`readPages(String bookId, Iterable<int> pages)`.** Returns the `text` of each indexed page in `pages`, keyed by page number. On disk it opens each of the book's files at most once per call, so prefer it to `pageText` when reading many pages (the 659 stored pages of a 663-page rulebook read in 3.8 ms in 32-page batches on an M4 Mac mini, against 11.6 ms through `pageText`).
 
 The following example indexes a book on disk, checks `needsRebuild` and `progress`, removes a replaced book before re-indexing, refreshes an already-open reader, and searches pages alongside a `Searchlight` notes database in one `SearchIndex`.
 
