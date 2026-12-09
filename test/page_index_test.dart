@@ -137,9 +137,9 @@ void main() {
       test('a cancelled run resumes to the same index as one run', () async {
         await open('whole').index(_Source(), bookId: 'book').drain<void>();
 
-        final first = await open(
-          'resumed',
-        ).index(_Source(), bookId: 'book').first;
+        final first = await open('resumed')
+            .index(_Source(), bookId: 'book')
+            .first;
         expect((first.pagesRead, first.complete), (32, false));
         final progress = open('resumed').progress('book', pageCount: 100);
         expect(
@@ -147,9 +147,9 @@ void main() {
           (32, 31, false),
         );
         final source = _Source();
-        final events = await open(
-          'resumed',
-        ).index(source, bookId: 'book').toList();
+        final events = await open('resumed')
+            .index(source, bookId: 'book')
+            .toList();
 
         expect(source.requested, [for (var p = 33; p <= 100; p++) p]);
         expect(_events(events).first, (64, 61, 100, false));
@@ -160,9 +160,9 @@ void main() {
         await open('whole').index(_Source(), bookId: 'book').drain<void>();
 
         await expectLater(
-          open(
-            'resumed',
-          ).index(_Source(failAt: 50), bookId: 'book').drain<void>(),
+          open('resumed')
+              .index(_Source(failAt: 50), bookId: 'book')
+              .drain<void>(),
           throwsStateError,
         );
         expect(open('resumed').progress('book', pageCount: 100).pagesRead, 32);
@@ -199,9 +199,10 @@ void main() {
           'stop words', () async {
         final index = open('a');
         await index.index(_Source(), bookId: 'book').drain<void>();
-        final hit = SearchIndex([
-          index.retriever,
-        ]).search(Query.parse('"and fire"'), limit: 1).hits.single;
+        final hit = SearchIndex([index.retriever])
+            .search(Query.parse('"and fire"'), limit: 1)
+            .hits
+            .single;
         expect(
           (hit.id, hit.kind, hit.group),
           ('page:book:${hit.page}', 'page', 'book'),
@@ -233,9 +234,9 @@ void main() {
         expect(index.bookIds, {'other'});
         expect(index.pageText('book', 1), isNull);
         expect(index.progress('book', pageCount: 100).pagesRead, 0);
-        final hits = SearchIndex([
-          index.retriever,
-        ]).search(Query.parse('dragons'), limit: 200).hits;
+        final hits = SearchIndex([index.retriever])
+            .search(Query.parse('dragons'), limit: 200)
+            .hits;
         expect({for (final h in hits) h.group}, {'other'});
         index.remove('missing');
       });
@@ -296,13 +297,14 @@ void main() {
     String dir(String name) => '${temp.path}/$name';
 
     test('a stop before the book is finished resumes with no reads', () async {
-      await PdfPageIndex.disk(
-        dir('whole'),
-      ).index(_Source(), bookId: 'book').drain<void>();
+      await PdfPageIndex.disk(dir('whole'))
+          .index(_Source(), bookId: 'book')
+          .drain<void>();
 
-      final first = await PdfPageIndex.disk(
-        dir('resumed'),
-      ).index(_Source(), bookId: 'book').take(4).toList();
+      final first = await PdfPageIndex.disk(dir('resumed'))
+          .index(_Source(), bookId: 'book')
+          .take(4)
+          .toList();
       expect([for (final e in first) e.complete], [false, false, false, false]);
       expect(
         DiskCollection.open(dir('resumed')).groups['book']!.complete,
@@ -310,9 +312,9 @@ void main() {
       );
 
       final source = _Source();
-      final events = await PdfPageIndex.disk(
-        dir('resumed'),
-      ).index(source, bookId: 'book').toList();
+      final events = await PdfPageIndex.disk(dir('resumed'))
+          .index(source, bookId: 'book')
+          .toList();
 
       expect(source.requested, isEmpty);
       expect(_events(events), [(100, 93, 100, true)]);
@@ -331,13 +333,13 @@ void main() {
     });
 
     test('a batch lost while resuming is written again', () async {
-      await PdfPageIndex.disk(
-        dir('whole'),
-      ).index(_Source(), bookId: 'book').drain<void>();
+      await PdfPageIndex.disk(dir('whole'))
+          .index(_Source(), bookId: 'book')
+          .drain<void>();
 
-      await PdfPageIndex.disk(
-        dir('resumed'),
-      ).index(_Source(), bookId: 'book').first;
+      await PdfPageIndex.disk(dir('resumed'))
+          .index(_Source(), bookId: 'book')
+          .first;
       for (final file in Directory('${dir('resumed')}/segments').listSync()) {
         file.deleteSync();
       }
@@ -365,9 +367,9 @@ void main() {
       );
       try {
         await expectLater(
-          PdfPageIndex.disk(
-            directory,
-          ).index(source, bookId: 'book').drain<void>(),
+          PdfPageIndex.disk(directory)
+              .index(source, bookId: 'book')
+              .drain<void>(),
           throwsA(isA<RemoteError>()),
         );
       } finally {
@@ -381,9 +383,9 @@ void main() {
 
     test('a book another instance finished is visible at once', () async {
       final index = PdfPageIndex.disk(dir('a'));
-      await PdfPageIndex.disk(
-        dir('a'),
-      ).index(_Source(), bookId: 'book').drain<void>();
+      await PdfPageIndex.disk(dir('a'))
+          .index(_Source(), bookId: 'book')
+          .drain<void>();
       final events = await index.index(_Source(), bookId: 'book').toList();
       expect(_events(events), [(100, 93, 100, true)]);
       expect(index.bookIds, {'book'});
@@ -392,18 +394,18 @@ void main() {
 
     test('another instance sees new pages after refresh', () async {
       final reader = PdfPageIndex.disk(dir('a'));
-      await PdfPageIndex.disk(
-        dir('a'),
-      ).index(_Source(), bookId: 'book').drain<void>();
+      await PdfPageIndex.disk(dir('a'))
+          .index(_Source(), bookId: 'book')
+          .drain<void>();
       expect(reader.bookIds, isEmpty);
       reader.refresh();
       expect(reader.bookIds, {'book'});
     });
 
     test('a folder written with another tokenizer needs a rebuild', () async {
-      await PdfPageIndex.disk(
-        dir('a'),
-      ).index(_Source(), bookId: 'book').drain<void>();
+      await PdfPageIndex.disk(dir('a'))
+          .index(_Source(), bookId: 'book')
+          .drain<void>();
       final index = PdfPageIndex.disk(
         dir('a'),
         tokenizer: Tokenizer(language: 'german'),

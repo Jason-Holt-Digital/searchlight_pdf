@@ -39,9 +39,8 @@ void main() {
 
     test('collapses letter-spaced capitals', () {
       expect(
-        normalizePdfPageText(
-          'A D V E N T U R O U S\r\nC O M M U N I T Y Rules',
-        ).text,
+        normalizePdfPageText('A D V E N T U R O U S\r\nC O M M U N I T Y Rules')
+            .text,
         'ADVENTUROUS COMMUNITY Rules',
       );
     });

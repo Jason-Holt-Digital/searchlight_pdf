@@ -21,9 +21,9 @@ void main() {
     await pages
         .index(_Pages(['', 'Fear the grid\u0002based map']), bookId: 'b')
         .drain<void>();
-    final hits = SearchIndex([
-      pages.retriever,
-    ]).search(Query.parse('based')).hits;
+    final hits = SearchIndex([pages.retriever])
+        .search(Query.parse('based'))
+        .hits;
     expect([for (final h in hits) h.id], ['page:b:2']);
     expect(pages.pageText('b', 1), isNull);
   });

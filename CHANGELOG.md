@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-12-09
+
+### Changed
+
+- Requires Dart `^3.14.0` (was `^3.11.4`).
+- The `public_member_api_docs` lint keeps every public API element
+  documented.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
