@@ -1,9 +1,9 @@
 name: searchlight_pdf
 description: Normalizes PDF page text into Searchlight-ready page records, with offsets back to the raw text for highlighting.
 version: 0.1.0
-homepage: https://github.com/kingdomseed/searchlight_pdf
-repository: https://github.com/kingdomseed/searchlight_pdf
-issue_tracker: https://github.com/kingdomseed/searchlight_pdf/issues
+homepage: https://github.com/Jason-Holt-Digital/searchlight_pdf
+repository: https://github.com/Jason-Holt-Digital/searchlight_pdf
+issue_tracker: https://github.com/Jason-Holt-Digital/searchlight_pdf/issues
 topics:
   - pdf
   - search
@@ -15,13 +15,9 @@ environment:
   sdk: ^3.11.4
 
 dependencies:
-  searchlight:
-    git:
-      url: https://github.com/Jason-Holt-Digital/searchlight.git
-      ref: 690261419f6be7c021db8febf990e987fd4ccfca
+  searchlight: ^0.3.0
 
 dev_dependencies:
   lints: ^6.0.0
   pdfrx_engine: ^0.10.5
   test: ^1.25.6
-

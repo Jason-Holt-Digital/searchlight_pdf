@@ -1,6 +1,6 @@
 # Searchlight PDF
 
-Turns PDF page text into [Searchlight](https://github.com/kingdomseed/searchlight)-ready
+Turns PDF page text into [Searchlight](https://pub.dev/packages/searchlight)-ready
 page records. Pure Dart: the app extracts text with the PDF engine it already
 uses and passes it in through `PdfTextSource`.
 
@@ -116,7 +116,10 @@ final db = Searchlight.create(schema: PdfPageRecord.schema);
 await for (final record in readPdfPages(source, documentId: 'rules')) {
   db.insert(record.toSearchlightRecord());
 }
-final hits = db.search(term: 'elements', properties: const ['text', 'alt']);
+final hits = db.search(
+  query: Query.parse('elements'),
+  properties: const ['text', 'alt'],
+);
 ```
 
 `fromPage` resumes reading after an interruption. The records also work with
@@ -126,6 +129,10 @@ other indexes, such as SQLite FTS5: store `text` and `alt` in two columns.
 
 OCR (scanned PDFs have no text to extract), rendering, and viewer widgets.
 Painting the match boxes belongs to the app.
+
+On a page with `/Rotate`, pdfium drops the hyphen at the end of a line, so a
+word split across lines there is not rejoined
+([#4](https://github.com/Jason-Holt-Digital/searchlight_pdf/issues/4)).
 
 ## Background
 
