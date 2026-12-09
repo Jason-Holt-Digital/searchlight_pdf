@@ -109,9 +109,9 @@ Future<bool> _index(String path, Query query) async {
     }
     timer.cancel();
     final elapsedMs = watch.elapsedMilliseconds;
-    final finalTotal = DiskCollection.open(
-      temp.path,
-    ).search(query, limit: 1).total;
+    final finalTotal = DiskCollection.open(temp.path)
+        .search(query, limit: 1)
+        .total;
     final childExitCode = await child.exitCode;
     final totals = [for (final s in samples) s[1]];
     final grows = [

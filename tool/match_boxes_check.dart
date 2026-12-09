@@ -59,9 +59,9 @@ Future<bool> _check(String path, List<String> queries) async {
   final document = await PdfDocument.openFile(path);
   final temp = Directory.systemTemp.createTempSync('match_boxes_check_');
   try {
-    await PdfPageIndex.disk(
-      temp.path,
-    ).index(_PdfrxSource(document), bookId: 'book').drain<void>();
+    await PdfPageIndex.disk(temp.path)
+        .index(_PdfrxSource(document), bookId: 'book')
+        .drain<void>();
     final collection = DiskCollection.open(temp.path);
     final report = <Map<String, Object>>[];
     var ok = true;

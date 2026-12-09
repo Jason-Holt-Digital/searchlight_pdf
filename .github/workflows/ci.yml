@@ -17,7 +17,7 @@ jobs:
         with:
           sdk: stable
       - run: dart pub get
-      - run: dart analyze
+      - run: dart analyze --fatal-infos
       - run: dart format --output=none --set-exit-if-changed lib test tool example
       - run: dart test
       # The package compiled to JavaScript, as on the web.
