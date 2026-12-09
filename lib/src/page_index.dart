@@ -43,8 +43,10 @@ final class PdfIndexProgress {
 /// the id `page:<bookId>:<page>`, kind `page`, the book as its group, and
 /// match ranges into [pageText].
 abstract interface class PdfPageIndex {
-  /// Pages in a [DiskCollection] in [directory], written on a short-lived
-  /// isolate so the caller never blocks on analysis or file I/O.
+  /// Pages in a [DiskCollection] in [directory]. [index] analyzes and
+  /// writes batches on a short-lived isolate. Opening the index, [remove],
+  /// [refresh], [pageText], and searches through [retriever] read and write
+  /// files synchronously on the calling isolate.
   ///
   /// Throws [UnsupportedError] on the web, where there is no file system.
   factory PdfPageIndex.disk(String directory, {Tokenizer? tokenizer}) =>
@@ -106,8 +108,8 @@ abstract interface class PageWriter {
   Future<BookState?> start();
 
   /// Stores the pages of [raw] with text as batch [batch], numbered from
-  /// [firstPage], and returns how many there were.
-  Future<int> putBatch(int batch, int firstPage, List<String> raw);
+  /// [firstPage], and returns the book's state after the commit.
+  Future<BookState> putBatch(int batch, int firstPage, List<String> raw);
 
   /// Marks the book complete if all its batches are present, and returns
   /// its state.
@@ -152,8 +154,8 @@ Stream<PdfIndexProgress> indexPages(
   PdfTextSource source,
   PageWriter writer,
 ) async* {
-  final pageCount = source.pageCount;
   try {
+    final pageCount = source.pageCount;
     var state = await writer.start();
     if (state != null && state.complete) {
       yield progressOf(state, pageCount);
@@ -167,18 +169,12 @@ Stream<PdfIndexProgress> indexPages(
     // leaves the book unfinished; the next pass writes it again.
     for (var pass = 1; ; pass++) {
       final committed = {...?state?.batches};
-      var searchable = state?.pages ?? 0;
       for (var batch = 0; batch < batchCount; batch++) {
         if (committed.contains(batch)) continue;
         final pages = _pageRange(batch, pageCount);
         final raw = [for (final page in pages) await source.loadPageText(page)];
-        searchable += await writer.putBatch(batch, pages.firstOrNull ?? 1, raw);
-        committed.add(batch);
-        yield progressOf((
-          batches: committed,
-          pages: searchable,
-          complete: false,
-        ), pageCount);
+        state = await writer.putBatch(batch, pages.firstOrNull ?? 1, raw);
+        yield progressOf(state, pageCount);
       }
       state = await writer.finish();
       if (state != null && state.complete) {
@@ -282,10 +278,9 @@ final class _MemoryWriter implements PageWriter {
   Future<BookState?> start() async => _index._books[_bookId]?.state;
 
   @override
-  Future<int> putBatch(int batch, int firstPage, List<String> raw) async {
+  Future<BookState> putBatch(int batch, int firstPage, List<String> raw) async {
     final book = _index._books.putIfAbsent(_bookId, _MemoryBook.new);
-    final pages = pagesWithText(firstPage, raw);
-    for (final (number, text) in pages) {
+    for (final (number, text) in pagesWithText(firstPage, raw)) {
       final id = _MemoryPageIndex._id(_bookId, number);
       _index._db.insert({
         'id': id,
@@ -298,7 +293,7 @@ final class _MemoryWriter implements PageWriter {
       book.pages.add(id);
     }
     book.batches.add(batch);
-    return pages.length;
+    return book.state;
   }
 
   @override

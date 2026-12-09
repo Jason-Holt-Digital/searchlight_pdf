@@ -2,9 +2,12 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:searchlight/searchlight.dart';
 import 'package:searchlight_pdf/searchlight_pdf.dart';
+import 'package:searchlight_pdf/src/page_index.dart'
+    show PageWriter, BookState, indexPages;
 import 'package:test/test.dart';
 
 const _blankPages = {5, 40, 41, 97, 98, 99, 100};
@@ -18,9 +21,10 @@ String _rawPage(int page) {
 }
 
 final class _Source implements PdfTextSource {
-  _Source({this.failAt});
+  _Source({this.failAt, this.onRead});
 
   final int? failAt;
+  final void Function(int page)? onRead;
   final requested = <int>[];
 
   @override
@@ -29,9 +33,36 @@ final class _Source implements PdfTextSource {
   @override
   Future<String> loadPageText(int pageNumber) async {
     if (pageNumber == failAt) throw StateError('read failed');
+    onRead?.call(pageNumber);
     requested.add(pageNumber);
     return _rawPage(pageNumber);
   }
+}
+
+// Commits every batch but never finishes the book, as when each write
+// finds an earlier batch damaged.
+final class _ForgetfulWriter implements PageWriter {
+  var finishes = 0;
+  var closed = false;
+
+  @override
+  Future<BookState?> start() async => null;
+
+  @override
+  Future<BookState> putBatch(
+    int batch,
+    int firstPage,
+    List<String> raw,
+  ) async => (batches: {batch}, pages: 0, complete: false);
+
+  @override
+  Future<BookState?> finish() async {
+    finishes++;
+    return null;
+  }
+
+  @override
+  void close() => closed = true;
 }
 
 String _upper(String word) => word.toUpperCase();
@@ -208,17 +239,39 @@ void main() {
         expect({for (final h in hits) h.group}, {'other'});
         index.remove('missing');
       });
-
-      test('both adapters store the same book', () async {
-        final other = adapter == 'disk'
-            ? PdfPageIndex.memory()
-            : PdfPageIndex.disk('${temp.path}/other');
-        await open('a').index(_Source(), bookId: 'book').drain<void>();
-        await other.index(_Source(), bookId: 'book').drain<void>();
-        expect(_dump(open('a')), _dump(other));
-      });
     });
   }
+
+  test('both adapters store the same book', () async {
+    final disk = PdfPageIndex.disk('${temp.path}/a');
+    final memory = PdfPageIndex.memory();
+    await disk.index(_Source(), bookId: 'book').drain<void>();
+    await memory.index(_Source(), bookId: 'book').drain<void>();
+    expect(_dump(disk), _dump(memory));
+  });
+
+  test('both adapters index and search with the given tokenizer', () async {
+    for (final index in [
+      PdfPageIndex.disk('${temp.path}/a', tokenizer: Tokenizer()),
+      PdfPageIndex.memory(tokenizer: Tokenizer()),
+    ]) {
+      await index.index(_Source(), bookId: 'book').drain<void>();
+      final search = SearchIndex([index.retriever]);
+      int total(String q) => search.search(Query.parse(q), limit: 0).total;
+      // The default tokenizer drops 'and' as a stop word; this one keeps it.
+      expect(total('and'), greaterThan(0));
+    }
+  });
+
+  test('a run that keeps losing batches fails after three passes', () async {
+    final writer = _ForgetfulWriter();
+    await expectLater(
+      indexPages(_Source(), writer).drain<void>(),
+      throwsStateError,
+    );
+    expect(writer.finishes, 3);
+    expect(writer.closed, isTrue);
+  });
 
   group('disk', () {
     String dir(String name) => '${temp.path}/$name';
@@ -282,6 +335,40 @@ void main() {
       expect(events.where((e) => e.complete), hasLength(1));
       expect(index.needsRebuild, isFalse);
       expect(_dump(index), _dump(PdfPageIndex.disk(dir('whole'))));
+    });
+
+    test('a worker that fails mid-run fails the stream', () async {
+      final directory = dir('a');
+      final source = _Source(
+        onRead: (page) {
+          if (page == 33) Process.runSync('chmod', ['-R', 'a-w', directory]);
+        },
+      );
+      try {
+        await expectLater(
+          PdfPageIndex.disk(
+            directory,
+          ).index(source, bookId: 'book').drain<void>(),
+          throwsA(isA<RemoteError>()),
+        );
+      } finally {
+        Process.runSync('chmod', ['-R', 'u+w', directory]);
+      }
+      expect(
+        PdfPageIndex.disk(directory).progress('book', pageCount: 100).pagesRead,
+        32,
+      );
+    });
+
+    test('a book another instance finished is visible at once', () async {
+      final index = PdfPageIndex.disk(dir('a'));
+      await PdfPageIndex.disk(
+        dir('a'),
+      ).index(_Source(), bookId: 'book').drain<void>();
+      final events = await index.index(_Source(), bookId: 'book').toList();
+      expect(_events(events), [(100, 93, 100, true)]);
+      expect(index.bookIds, {'book'});
+      expect(index.pageText('book', 1), isNotNull);
     });
 
     test('another instance sees new pages after refresh', () async {

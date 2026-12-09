@@ -30,5 +30,5 @@ void main() {
 
   test('the disk index is unsupported on the web', () {
     expect(() => PdfPageIndex.disk('pages'), throwsUnsupportedError);
-  }, testOn: 'js');
+  }, testOn: '!vm');
 }

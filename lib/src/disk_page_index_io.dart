@@ -65,8 +65,9 @@ final class _IsolateWriter implements PageWriter {
 
   final _DiskPageIndex _index;
   final String _bookId;
-  final _replies = ReceivePort();
-  late final _inbox = StreamIterator(_replies);
+  // Opened in start, so an index stream nobody listens to holds no port.
+  ReceivePort? _replies;
+  late StreamIterator<Object?> _inbox;
   Isolate? _worker;
   late SendPort _requests;
 
@@ -84,23 +85,26 @@ final class _IsolateWriter implements PageWriter {
 
   @override
   Future<BookState?> start() async {
+    final replies = _replies = ReceivePort();
+    _inbox = StreamIterator(replies);
     _worker = await Isolate.spawn(
       _work,
-      (_replies.sendPort, _index._directory, _index._tokenizer, _bookId),
-      onExit: _replies.sendPort,
-      onError: _replies.sendPort,
+      (replies.sendPort, _index._directory, _index._tokenizer, _bookId),
+      onExit: replies.sendPort,
+      onError: replies.sendPort,
     );
     final (requests, state) = await _reply<(SendPort, BookState?)>();
     _requests = requests;
+    _index._collection.refresh();
     return state;
   }
 
   @override
-  Future<int> putBatch(int batch, int firstPage, List<String> raw) async {
+  Future<BookState> putBatch(int batch, int firstPage, List<String> raw) async {
     _requests.send((batch, firstPage, raw));
-    final count = await _reply<int>();
+    final state = await _reply<BookState>();
     _index._collection.refresh();
-    return count;
+    return state;
   }
 
   @override
@@ -115,7 +119,7 @@ final class _IsolateWriter implements PageWriter {
   // write.
   @override
   void close() {
-    _replies.close();
+    _replies?.close();
     _worker?.kill();
   }
 
@@ -130,12 +134,11 @@ final class _IsolateWriter implements PageWriter {
         final int firstPage,
         final List<String> raw,
       )) {
-        final pages = pagesWithText(firstPage, raw);
         collection.putBatch(bookId, batch, [
-          for (final (page, text) in pages)
+          for (final (page, text) in pagesWithText(firstPage, raw))
             DiskPage(page, {'text': text.text, 'alt': text.alt}),
         ]);
-        replies.send(pages.length);
+        replies.send(_state(collection.groups[bookId]));
       } else {
         collection.finishGroup(bookId);
         final state = _state(collection.groups[bookId]);
