@@ -15,10 +15,10 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  searchlight: ^0.4.0
+  searchlight: ^0.4.2
 
-# DiskCollection.pageNumbers and readPages are on searchlight main but not yet
-# published; remove this before publishing, once searchlight 0.4.2 is out.
+# searchlight 0.4.2 (DiskCollection.pageNumbers and readPages) is on main but
+# not yet published; remove this override once it is.
 dependency_overrides:
   searchlight:
     git:

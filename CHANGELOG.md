@@ -10,7 +10,8 @@ All notable changes to this project will be documented in this file.
   `readPages(bookId, pages)` returns many pages' `text` at once. The disk
   index opens each of the book's files at most once per call, where
   `pageText` opens one per page. Needs searchlight's
-  `DiskCollection.readPages` (searchlight 0.4.2).
+  `DiskCollection.readPages`, so the package now requires searchlight
+  `^0.4.2`.
 
 ## [0.2.1] - 2026-12-09
 
