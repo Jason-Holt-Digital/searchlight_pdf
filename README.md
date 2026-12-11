@@ -30,11 +30,11 @@ Calling `PdfPageIndex.disk` on the web throws `UnsupportedError`.
 
 ## Installation
 
-Requires Dart `^3.14.0` and `searchlight` `^0.4.0`. Add both packages to `pubspec.yaml`.
+Requires Dart `^3.14.0` and `searchlight` `^0.4.2`. Add both packages to `pubspec.yaml`.
 
 ```yaml
 dependencies:
-  searchlight: ^0.4.0
+  searchlight: ^0.4.2
   searchlight_pdf: ^0.2.0
 ```
 
