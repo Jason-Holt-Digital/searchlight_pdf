@@ -1,10 +1,6 @@
 name: searchlight_pdf
 description: Normalizes PDF page text into Searchlight-ready page records, with offsets back to the raw text for highlighting.
-version: 0.2.1
-# Blocks dart pub publish while the searchlight override below exists.
-# Remove both together once searchlight 0.4.2 is on pub.dev, then run
-# tool/release_check.dart and dart pub publish --dry-run.
-publish_to: none
+version: 0.2.2
 homepage: https://github.com/Jason-Holt-Digital/searchlight_pdf
 repository: https://github.com/Jason-Holt-Digital/searchlight_pdf
 issue_tracker: https://github.com/Jason-Holt-Digital/searchlight_pdf/issues
@@ -20,14 +16,6 @@ environment:
 
 dependencies:
   searchlight: ^0.4.2
-
-# searchlight 0.4.2 (DiskCollection.pageNumbers and readPages) is on main but
-# not yet published; remove this override, and publish_to above, once it is.
-dependency_overrides:
-  searchlight:
-    git:
-      url: https://github.com/Jason-Holt-Digital/searchlight.git
-      ref: 8f460ca39121ef0cc19d63b6b02cabe9a928b600
 
 dev_dependencies:
   lints: ^6.0.0
